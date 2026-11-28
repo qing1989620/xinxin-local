@@ -54,6 +54,7 @@ import {
   MarkdownImage,
 } from "../ui";
 import AgentInspector from "./AgentInspector";
+import ComposerSkills, { type SkillReference } from "./ComposerSkills";
 import ImageStudio from "./ImageStudio";
 import ResourcePicker from "../ResourcePicker";
 import RunFailureNotice from "./RunFailureNotice";
@@ -130,7 +131,7 @@ export default function AgentPage() {
   const [conversations, setConversations] = useState<Conversation[]>([]),
     [messages, setMessages] = useState<Detail["messages"]>([]),
     [runs, setRuns] = useState<Run[]>([]),
-    [draft, setDraft] = useState((location.state as any)?.prompt || ""),
+    [draft, setDraft] = useState<string>((location.state as any)?.prompt || ""),
     [permission, setPermission] = useState("read"),
     [server, setServer] = useState((location.state as any)?.serverId || ""),
     [files, setFiles] = useState<FileItem[]>(
@@ -179,6 +180,7 @@ export default function AgentPage() {
   const [streamEpoch, setStreamEpoch] = useState(0);
   const servers = useResource<ServerItem[]>("/servers"),
     settings = useResource<AgentSettings>("/settings"),
+    recentSkills = useResource<SkillReference[]>("/skills/recently-used"),
     bottom = useRef<HTMLDivElement>(null),
     draftRef = useRef<HTMLTextAreaElement>(null),
     currentCid = useRef(cid),
@@ -362,6 +364,7 @@ export default function AgentPage() {
         if (event.kind === "finished") {
           setActive(null);
           setStream("");
+          recentSkills.reload();
           void loadConversation(watched.conversation_id).catch((error) =>
             toast(error.message, true),
           );
@@ -385,6 +388,7 @@ export default function AgentPage() {
         setActive(null);
         setStream("");
         setWatched(snapshot);
+        recentSkills.reload();
         void loadConversation(snapshot.conversation_id).catch((error) =>
           toast(error.message, true),
         );
@@ -407,6 +411,19 @@ export default function AgentPage() {
   }, [messages.length, stream, follow, events.at(-1)?.seq]);
   async function send() {
     await submit();
+  }
+  function addSkillReference(reference: string) {
+    if (draft.split(/\r?\n/).includes(reference)) {
+      draftRef.current?.focus();
+      return;
+    }
+    const next = draft ? `${draft}\n\n${reference}` : reference;
+    if (next.length > 12000) {
+      toast("提示词已接近长度上限，缩短后即可加入 Skill。", true);
+      return;
+    }
+    setDraft(next);
+    draftRef.current?.focus();
   }
   async function submit(resumeRun?: Run) {
     if (
@@ -454,6 +471,7 @@ export default function AgentPage() {
       }
       setDraft("");
       setFiles([]);
+      recentSkills.reload();
       if (!cid)
         navigate(`/agent?conversation=${result.conversation_id}`, {
           replace: true,
@@ -1024,6 +1042,13 @@ export default function AgentPage() {
             open={imageStudio}
             onClose={() => setImageStudio(false)}
           />
+          <ComposerSkills
+            key={cid}
+            draft={draft}
+            disabled={busy || archived}
+            recent={recentSkills.data || []}
+            onReference={addSkillReference}
+          />
           <div className="composer">
             <textarea
               ref={draftRef}
@@ -1413,6 +1438,7 @@ export default function AgentPage() {
                     setSelectedConversations([]);
                     setSelectingConversations(false);
                     void refreshHistory();
+                    recentSkills.reload();
                     toast(
                       result.cleanup_pending
                         ? "对话已删除，部分暂存文件仍待清理，请查看存储状态。"

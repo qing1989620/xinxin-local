@@ -1,0 +1,214 @@
+import { BookOpen, Clock3, Search, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { api } from "../api";
+
+export type SkillReference = {
+  id: string;
+  name: string;
+  kind: "local" | "public";
+  reference: string;
+};
+
+type Recommendation = SkillReference & {
+  url: string;
+  reasons: { label: string; quote: string; url: string }[];
+  conditions: string[];
+};
+
+const searchMessages = {
+  pending: "正在检索公开 Skill，核对来源并匹配本轮任务…",
+  empty: "这次没找到证据足够的 Skill。可以补充想要的产出后再找。",
+  unavailable: "暂时没能完成公开来源核查，可以重试或直接发送。",
+  busy: "Skill 查找正在处理其他请求，请稍后再试。",
+  withheld: "提示词里检测到凭据。移除凭据后即可联网查找。",
+  needs_detail: "写出要处理的内容和想得到的结果，再查找 Skill。",
+};
+
+type SearchResult = {
+  state: "ready" | Exclude<keyof typeof searchMessages, "pending">;
+  recommendations: Recommendation[];
+};
+type SearchState = {
+  task: string;
+  result: SearchResult | { state: "pending"; recommendations: [] };
+};
+
+export default function ComposerSkills({
+  draft,
+  disabled,
+  recent,
+  onReference,
+}: {
+  draft: string;
+  disabled: boolean;
+  recent: SkillReference[];
+  onReference: (reference: string) => void;
+}) {
+  const task = draft.trim();
+  const [search, setSearch] = useState<SearchState | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const findButton = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const current = !disabled && search?.task === task ? search.result : null;
+  const pending = current?.state === "pending";
+
+  useEffect(() => {
+    setSearch(null);
+    return () => request.current?.abort();
+  }, [task, disabled]);
+
+  async function find() {
+    if (disabled || pending || !task) return;
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
+    setSearch({ task, result: { state: "pending", recommendations: [] } });
+    try {
+      const result = await api<SearchResult>("/skills/recommendations", {
+        method: "POST",
+        body: JSON.stringify({ task }),
+        signal: controller.signal,
+        timeoutMs: 55000,
+      });
+      if (!controller.signal.aborted) setSearch({ task, result });
+    } catch {
+      if (!controller.signal.aborted)
+        setSearch({
+          task,
+          result: { state: "unavailable", recommendations: [] },
+        });
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  function close() {
+    request.current?.abort();
+    setSearch(null);
+    findButton.current?.focus();
+  }
+
+  return (
+    <div className="composer-skills">
+      <div className="composer-skills-bar">
+        {recent.length > 0 && (
+          <section
+            className="composer-skill-history"
+            aria-label="最近使用的 Skill"
+          >
+            <span className="composer-skill-history-label">
+              <Clock3 size={13} aria-hidden="true" />
+              最近用过
+            </span>
+            <div className="composer-skill-history-list">
+              {recent.map((skill) => (
+                <button
+                  key={skill.id}
+                  type="button"
+                  className="composer-skill-chip"
+                  title={
+                    skill.kind === "public"
+                      ? "本机任务中引用过 · 加入提示词"
+                      : "Agent 读取或调用过 · 加入提示词"
+                  }
+                  disabled={disabled}
+                  onClick={() => onReference(skill.reference)}
+                >
+                  {skill.name}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+        <button
+          ref={findButton}
+          type="button"
+          className="composer-find-skill"
+          onClick={() => void find()}
+          aria-controls={current ? panelId : undefined}
+          aria-disabled={pending || undefined}
+          disabled={disabled || !task}
+          title="依据当前提示词联网查找公开 Skill"
+        >
+          <Search size={15} aria-hidden="true" />
+          寻找 Skill
+        </button>
+      </div>
+      <p className="composer-skill-status" role="status">
+        {current &&
+          (current.state === "ready"
+            ? `找到 ${current.recommendations.length} 个 Skill`
+            : searchMessages[current.state])}
+      </p>
+      {current && (
+        <section
+          className="composer-skill-results"
+          id={panelId}
+          aria-label="Skill 查找结果"
+        >
+          <div className="composer-skill-results-header">
+            {current.state === "ready" ? (
+              <strong>推荐 Skill</strong>
+            ) : (
+              <span>{searchMessages[current.state]}</span>
+            )}
+            <button
+              className="icon-button"
+              type="button"
+              aria-label={
+                pending ? "停止等待 Skill 查找" : "收起 Skill 查找结果"
+              }
+              onClick={close}
+            >
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+          {current.state === "ready" && (
+            <ul className="composer-skill-results-list">
+              {current.recommendations.map((skill) => (
+                <li key={skill.id}>
+                  <div className="composer-skill-result">
+                    <div>
+                      <a href={skill.url} target="_blank" rel="noreferrer">
+                        {skill.name}
+                      </a>
+                      <p>
+                        {skill.reasons
+                          .map((reason) => reason.label)
+                          .join(" · ")}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="composer-skill-chip"
+                      aria-label={`加入提示词：${skill.name}`}
+                      onClick={() => onReference(skill.reference)}
+                    >
+                      <BookOpen size={13} aria-hidden="true" />
+                      加入提示词
+                    </button>
+                  </div>
+                  <details>
+                    <summary>证据与使用条件</summary>
+                    <ul className="composer-skill-evidence">
+                      {skill.reasons.map((reason, index) => (
+                        <li key={`${reason.url}:${index}`}>
+                          <a href={reason.url} target="_blank" rel="noreferrer">
+                            {reason.quote || reason.label}
+                          </a>
+                        </li>
+                      ))}
+                      {skill.conditions.map((condition) => (
+                        <li key={condition}>{condition}</li>
+                      ))}
+                    </ul>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

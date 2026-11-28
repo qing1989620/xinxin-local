@@ -268,6 +268,193 @@
   padding: 15px max(28px, calc((100% - 790px) / 2)) 20px;
   border-top: 1px solid transparent;
 }
+.composer-skills {
+  margin-bottom: 8px;
+}
+.composer-skills-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.composer-skill-history {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 4px 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 3px 10px #26322e0c;
+}
+.composer-skill-history::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 30%, var(--accent-soft) 50%, transparent 70%);
+  background-size: 240% 100%;
+  animation: composer-skill-flow 8s ease-in-out infinite;
+}
+.composer-skill-history:hover::before,
+.composer-skill-history:focus-within::before {
+  animation-play-state: paused;
+}
+@keyframes composer-skill-flow {
+  0%, 100% { background-position: 100% 50%; }
+  50% { background-position: 0 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-skill-history::before { animation: none; }
+}
+.composer-skill-history-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 11px;
+}
+.composer-skill-history-list {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  padding: 2px 3px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.composer-skill-chip,
+.composer-find-skill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.composer-skill-history-list .composer-skill-chip {
+  display: block;
+  max-width: min(45vw, 13rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.composer-find-skill {
+  margin-left: auto;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+.composer-skill-chip:hover:not(:disabled),
+.composer-find-skill:hover:not(:disabled, [aria-disabled="true"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.composer-find-skill[aria-disabled="true"] {
+  cursor: wait;
+  opacity: 0.65;
+}
+.composer-skills button:focus-visible,
+.composer-skills a:focus-visible,
+.composer-skills summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.composer-skill-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  margin: 0;
+}
+.composer-skill-results {
+  max-height: 31vh;
+  max-height: min(31dvh, 18rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-top: 7px;
+  padding: 5px 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+.composer-skill-results-header,
+.composer-skill-result {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.composer-skill-results-header {
+  align-items: center;
+  min-height: 32px;
+}
+.composer-skill-results-header .icon-button {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+.composer-skill-results-header strong {
+  color: var(--ink);
+  font-size: 12px;
+}
+.composer-skill-results-list {
+  margin: 1px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.composer-skill-results-list > li {
+  padding: 8px 1px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.composer-skill-results-list > li:last-child {
+  padding-bottom: 2px;
+}
+.composer-skill-result > div {
+  min-width: 0;
+}
+.composer-skill-result a,
+.composer-skill-evidence a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.composer-skill-result a {
+  font-size: 13px;
+  font-weight: 600;
+}
+.composer-skill-result p {
+  margin: 3px 0 2px;
+}
+.composer-skill-results summary {
+  width: fit-content;
+  padding: 4px 0 2px;
+  cursor: pointer;
+}
+.composer-skill-evidence {
+  margin: 4px 0 2px;
+  padding-left: 17px;
+}
+.composer-skill-evidence li + li {
+  margin-top: 3px;
+}
 .agent-v2 .composer {
   border-color: #ced5c9;
   background: var(--surface);

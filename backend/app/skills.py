@@ -309,6 +309,14 @@ class SkillRouter:
                 except (ValueError, KeyError, TypeError):
                     pass
 
+    def display_names(self, ids):
+        with self.lock:
+            return {
+                ident: self._display_name(skill)
+                for ident in ids
+                if (skill := self.library.get(ident)) is not None
+            }
+
     def all(self):
         with self.lock:
             cards = self.packages.cards

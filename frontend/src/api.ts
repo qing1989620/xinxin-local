@@ -151,6 +151,7 @@ async function timedFetch<T>(
   input: string,
   options: RequestInit,
   read: (response: Response) => Promise<T>,
+  timeoutMs = 30000,
 ) {
   // Older Android WebViews support AbortController but not AbortSignal.any.
   const controller = new AbortController();
@@ -159,7 +160,7 @@ async function timedFetch<T>(
   const timer = setTimeout(() => {
     expired = true;
     controller.abort();
-  }, 30000);
+  }, timeoutMs);
   if (options.signal?.aborted) cancel();
   else options.signal?.addEventListener("abort", cancel, { once: true });
   try {
@@ -254,17 +255,22 @@ function validationMessage(detail: unknown): string {
 
 export async function api<T = any>(
   path: string,
-  options: RequestInit = {},
+  { timeoutMs, ...options }: RequestInit & { timeoutMs?: number } = {},
 ): Promise<T> {
   const epoch = sessionEpoch;
   const headers = new Headers(options.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData))
     headers.set("Content-Type", "application/json");
-  return timedFetch<T>(url(path), { ...options, headers }, async (response) => {
-    if (!response.ok) return responseError(response, epoch);
-    return response.json();
-  });
+  return timedFetch<T>(
+    url(path),
+    { ...options, headers },
+    async (response) => {
+      if (!response.ok) return responseError(response, epoch);
+      return response.json();
+    },
+    timeoutMs,
+  );
 }
 export const post = <T = any>(path: string, data: any) =>
   api<T>(path, { method: "POST", body: JSON.stringify(data) });

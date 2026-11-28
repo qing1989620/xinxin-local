@@ -2,6 +2,8 @@
 
 Code authored for this repository is MIT licensed (see `../LICENSE`). Third-party material bundled below keeps its own licenses and notices, which are retained alongside the files.
 
+- [pan-bie-qi](https://github.com/qing1989620/pan-bie-qi/tree/c833ed2ffeef1c0a3316c1cd3b7e2bc3f7766d16), PT 1.7.0, installed from a hash-pinned source archive as a backend dependency. The Agent composer uses its public-Skill discovery, assessment, and recommendation API.
+
 - `resources/skillnet`: full SkillNet corpus imported from `skillnet-demo` (76 seed skills / 1769 community packages / 36 evolved skills = 1881). Per-package license, source repository, commit and URL are retained in `resources/skillnet/community/catalog.json`; upstream repository attribution in `resources/skillnet/THIRD_PARTY_NOTICES.md`. Community licenses: MIT 1711, Apache-2.0 35, BSD-3-Clause 18, CC0-1.0 2, MIT-0 2, BSD-2-Clause 1. Integrity data (file counts, byte totals, catalog SHA-256, seed-module hashes) is in `resources/skillnet/manifest.json` and verified at load time. Packaged scripts are reference data, not trusted executables.
 
 - `resources/deepseek-tokenizer`: official `deepseek-ai/DeepSeek-V4.1-Flash` tokenizer/configuration at `314113f8a7dadb388215396ba5fbee2c610a04d6`, MIT, Copyright (c) 2023 DeepSeek. Original license and per-file SHA-256/size are retained with provenance. Only the approximately 6.4MB tokenizer is bundled; no language-model weights. Offline BPE counts reserve room for tool protocol and output; provider-reported usage remains the billing source.

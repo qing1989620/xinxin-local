@@ -60,3 +60,8 @@ pypdfium2==5.14.0
 opencv-python==5.0.0.93
 pyclipper==1.4.0
 shapely==2.2.0
+# PT Skill discovery, assessment, and recommendation.
+pan-bie-qi @ https://codeload.github.com/qing1989620/pan-bie-qi/zip/c833ed2ffeef1c0a3316c1cd3b7e2bc3f7766d16#sha256=a99725d7bd3ae97973e21b2ab7f6b0ac7f74823a7735496681af43973da5078b
+pdfplumber==0.11.10
+pdfminer.six==20260107
+charset-normalizer==3.5.3

@@ -1,0 +1,173 @@
+"""Adapt the published PT pipeline to the Agent composer."""
+
+import asyncio
+import hashlib
+import logging
+import re
+import time
+from collections import OrderedDict
+
+from .public_text import credential_fields
+
+logger = logging.getLogger(__name__)
+RESULT_LIMIT = 3
+MAX_CONCURRENT = 2
+CACHE_SIZE = 24
+CACHE_SECONDS = 180
+
+_SKILL_URL = re.compile(
+    r"https://github\.com/[\w.-]+/[\w.-]+/blob/[0-9a-f]{40}/"
+    r"(?:[A-Za-z0-9._%/-]+/)?SKILL\.md",
+    re.ASCII,
+)
+_REFERENCE_PREFIX = "参考公开 Skill：["
+_BEARER = re.compile(r"\bBearer\s+[-\w.~+/=]{16,}", re.ASCII | re.IGNORECASE)
+_REFERENCE_LINE = re.compile(
+    r"^参考公开 Skill：\[([^\[\]\r\n]{1,80})\]\(("
+    + _SKILL_URL.pattern
+    + r")\)\r?$",
+    re.MULTILINE,
+)
+
+
+def public_reference(name, url):
+    """Build the editable reference line retained in an accepted Agent task."""
+    name = " ".join(name.replace("[", " ").replace("]", " ").split())[:80]
+    if not name or len(url) > 500 or not _SKILL_URL.fullmatch(url):
+        return None
+    return {
+        "id": url,
+        "name": name,
+        "kind": "public",
+        "reference": f"{_REFERENCE_PREFIX}{name}]({url})",
+    }
+
+
+def recently_used(store, router):
+    """Return recent public references and successful local Skill uses."""
+    rows = store.all(
+        "WITH recent AS (SELECT id,task,created FROM runs "
+        "ORDER BY updated DESC,rowid DESC LIMIT 80) "
+        "SELECT created,task,NULL AS skill FROM recent WHERE instr(task,?)>0 "
+        "UNION ALL "
+        "SELECT e.created,NULL,json_extract(item.value,'$.id') "
+        "FROM recent JOIN events e ON e.run_id=recent.id "
+        "JOIN json_each(e.data,'$.skill_evidence') AS item "
+        "WHERE e.kind='tool.completed' AND json_extract(item.value,'$.ok')=1 "
+        "AND json_extract(item.value,'$.kind') IN ('reference','tool') "
+        "ORDER BY created DESC",
+        (_REFERENCE_PREFIX,),
+    )
+    names = router.display_names({row["skill"] for row in rows if row["skill"]})
+    items = {}
+    for row in rows:
+        ident = row["skill"]
+        if ident in names:
+            items.setdefault(ident, {
+                "id": ident,
+                "name": names[ident],
+                "kind": "local",
+                "reference": f"本轮请用 load_skill 读取「{ident}」，参考其中与任务有关的方法。",
+            })
+        elif row["task"]:
+            for match in reversed(list(_REFERENCE_LINE.finditer(row["task"]))):
+                item = public_reference(*match.groups())
+                if item:
+                    items.setdefault(item["id"], item)
+        if len(items) >= 8:
+            break
+    return list(items.values())[:8]
+
+
+def _recommend(task, known_credentials):
+    # Lazy import keeps the ordinary composer usable when PT cannot start.
+    from skill_discriminator import pt
+    from skill_discriminator.inspection import redact
+
+    if (
+        redact(task) != task
+        or _BEARER.search(task)
+        or any(credential_fields(task))
+        or any(secret in task for secret in known_credentials())
+    ):
+        return {"state": "withheld", "recommendations": []}
+    try:
+        report = pt.recommend(
+            task, {}, limit=RESULT_LIMIT, search_online=True, use_model=False,
+        )
+    except ValueError:
+        return {"state": "needs_detail", "recommendations": []}
+
+    recommendations = []
+    for row in report["recommendations"][:RESULT_LIMIT]:
+        url = row["source"]["canonical_url"]
+        ref = public_reference(row["name"], url)
+        if ref is None:
+            continue
+        reasons = []
+        for match in row["matches"][:3]:
+            evidence = match["evidence"]
+            link = evidence["url"]
+            # A clickable citation must stay on the same pinned document.
+            if re.fullmatch(re.escape(url) + r"#L[1-9][0-9]*(?:-L[1-9][0-9]*)?", link):
+                reasons.append({
+                    "label": match["label"],
+                    "quote": " ".join(evidence["quote"].split())[:260],
+                    "url": link,
+                })
+        if reasons:
+            recommendations.append({
+                **ref,
+                "url": url,
+                "reasons": reasons,
+                "conditions": row["conditions_to_check"][:3],
+            })
+    if recommendations:
+        return {"state": "ready", "recommendations": recommendations}
+    searched = report["pipeline"]["discovery"]["searched"]
+    counts = report["pipeline"]["assessment"]["counts"]
+    incomplete = (
+        not searched
+        or any(row["state"] != "searched" for row in searched)
+        or any(counts.get(key) for key in (
+            "source_unavailable", "package_review_unavailable", "package_version_mismatch",
+        ))
+    )
+    return {
+        "state": "unavailable" if incomplete else "empty",
+        "recommendations": [],
+    }
+
+
+class SkillRecommendations:
+    def __init__(self, known_credentials):
+        self.known_credentials = known_credentials
+        self.pending = {}
+        self.cached = OrderedDict()
+
+    async def find(self, task):
+        digest = hashlib.sha256(task.encode()).digest()
+        cached = self.cached.get(digest)
+        if cached and cached[0] > time.monotonic():
+            self.cached.move_to_end(digest)
+            return cached[1]
+        if digest not in self.pending:
+            if len(self.pending) >= MAX_CONCURRENT:
+                return {"state": "busy", "recommendations": []}
+            self.pending[digest] = asyncio.create_task(self._find(digest, task))
+        return await asyncio.shield(self.pending[digest])
+
+    async def _find(self, digest, task):
+        try:
+            result = await asyncio.to_thread(_recommend, task, self.known_credentials)
+            if result["state"] == "ready":
+                self.cached[digest] = (time.monotonic() + CACHE_SECONDS, result)
+                self.cached.move_to_end(digest)
+                if len(self.cached) > CACHE_SIZE:
+                    self.cached.popitem(last=False)
+            return result
+        except Exception as error:
+            logger.warning("PT recommendation failed (%s)", type(error).__name__)
+            return {"state": "unavailable", "recommendations": []}
+        finally:
+            self.pending.pop(digest, None)

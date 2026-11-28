@@ -39,6 +39,7 @@ from . import learning, learning_studio, learning_imports, learning_quality, lea
 from .model import ModelGateway, endpoint
 from .network import local_addresses
 from .mail import MailCodes
+from .skill_recommendations import SkillRecommendations, recently_used
 from .skills import SkillRouter
 from .skill_trace import with_skill_traces
 from .store import Store, encode, now, uid
@@ -228,6 +229,10 @@ class RunInput(ExecutionInput):
     conversation_id: str | None = None
 
 
+class SkillRecommendationInput(Input):
+    task: str = Field(min_length=1, max_length=12000)
+
+
 class ContinueInput(ExecutionInput):
     instruction: str = Field(default="", max_length=4000)
 
@@ -340,6 +345,7 @@ def create_app(config=None):
     library = FileLibrary(store)
     router = SkillRouter(store)
     manager = TaskManager(store, auth, config, library, router)
+    recommendations = SkillRecommendations(manager.secret_forms)
     learning_lock = asyncio.Lock()
     learning_request_locks = WeakValueDictionary()
 
@@ -1035,6 +1041,14 @@ def create_app(config=None):
     @app.get("/api/v1/skills/status", dependencies=[Depends(owner)])
     def skill_status():
         return {**router.status(), "corpus": router.corpus_status}
+
+    @app.post("/api/v1/skills/recommendations", dependencies=[Depends(owner)])
+    async def recommend_skills(body: SkillRecommendationInput):
+        return await recommendations.find(body.task)
+
+    @app.get("/api/v1/skills/recently-used", dependencies=[Depends(owner)])
+    def recently_used_skills():
+        return recently_used(store, router)
 
     @app.get("/api/v1/skills/graph", dependencies=[Depends(owner)])
     def skill_graph():
