@@ -1438,7 +1438,7 @@ export default function AgentPage() {
                     setSelectedConversations([]);
                     setSelectingConversations(false);
                     void refreshHistory();
-                    recentSkills.reload();
+                    recentSkills.invalidate();
                     toast(
                       result.cleanup_pending
                         ? "对话已删除，部分暂存文件仍待清理，请查看存储状态。"

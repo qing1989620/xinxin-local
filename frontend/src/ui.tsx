@@ -345,10 +345,15 @@ export function useResource<T>(path: string) {
       controller.abort();
     };
   }, [path, revision]);
+  const reload = () => setRevision((value) => value + 1);
   return {
     data: resource?.path === path ? resource.data : null,
     error: failure?.path === path ? failure.message : "",
-    reload: () => setRevision((value) => value + 1),
+    reload,
+    invalidate: () => {
+      setResource(null);
+      reload();
+    },
   };
 }
 export function ErrorState({

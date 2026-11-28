@@ -56,15 +56,20 @@ def test_recognized_credentials_never_reach_pt(client, monkeypatch):
     calls = []
     monkeypatch.setattr(pt, "recommend", lambda *args, **kwargs: calls.append(args))
     known = "synthetic-configured-credential"
+    github_token = "synthetic-public-source-credential"
+    monkeypatch.setenv("PAN_BIE_QI_GITHUB_TOKEN", github_token)
     assert client.put("/api/v1/settings", json={"model_api_key": known}).status_code == 200
-    for secret in ("sk-" + "a" * 32, known, '{"password":"demo-password"}'):
+    for secret in (
+        "sk-" + "a" * 32, "gho_" + "a" * 36, known, github_token,
+        '{"password":"demo-password"}',
+    ):
         response = client.post("/api/v1/skills/recommendations", json={"task": f"找工作区 Skill {secret}"})
         assert response.json() == {"state": "withheld", "recommendations": []}
         assert secret not in response.text
     assert calls == []
 
 
-def test_recent_skills_deduplicate_successful_local_uses_and_submitted_public_refs(client):
+def test_recent_skills_deduplicate_successful_local_reads_and_submitted_public_refs(client):
     store = client.app.state.store
     submitted = f"任务内容\n\n参考公开 Skill：[Flowcharts]({SOURCE})"
     for ident, task in [("run-1", submitted), ("run-2", submitted), ("run-3", "其他任务")]:
@@ -78,6 +83,7 @@ def test_recent_skills_deduplicate_successful_local_uses_and_submitted_public_re
     store.event("run-3", "tool.completed", {"skill_evidence": [
         {"id": "coding-workspace", "kind": "reference", "ok": True},
         {"id": "coding-workspace", "kind": "tool", "ok": True},
+        {"id": "private-documents", "kind": "tool", "ok": True},
         {"id": "private-documents", "kind": "reference", "ok": False},
         {"id": "missing-skill", "kind": "reference", "ok": True},
     ]})

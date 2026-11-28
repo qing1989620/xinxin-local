@@ -352,6 +352,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.composer-skill-reference-icon {
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--muted);
+}
 .composer-find-skill {
   margin-left: auto;
   background: var(--surface);

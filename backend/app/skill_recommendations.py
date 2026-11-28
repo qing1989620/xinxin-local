@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import logging
+import os
 import re
 import time
 from collections import OrderedDict
@@ -21,9 +22,12 @@ _SKILL_URL = re.compile(
     re.ASCII,
 )
 _REFERENCE_PREFIX = "参考公开 Skill：["
-_BEARER = re.compile(r"\bBearer\s+[-\w.~+/=]{16,}", re.ASCII | re.IGNORECASE)
+_OUTBOUND_CREDENTIAL = re.compile(
+    r"\b(?:Bearer\s+[-\w.~+/=]{16,}|gh[orsu]_[a-z0-9]{30,})",
+    re.ASCII | re.IGNORECASE,
+)
 _REFERENCE_LINE = re.compile(
-    r"^参考公开 Skill：\[([^\[\]\r\n]{1,80})\]\(("
+    "^" + re.escape(_REFERENCE_PREFIX) + r"([^\[\]\r\n]{1,80})\]\(("
     + _SKILL_URL.pattern
     + r")\)\r?$",
     re.MULTILINE,
@@ -44,7 +48,7 @@ def public_reference(name, url):
 
 
 def recently_used(store, router):
-    """Return recent public references and successful local Skill uses."""
+    """Return recent public references and successful local Skill reads."""
     rows = store.all(
         "WITH recent AS (SELECT id,task,created FROM runs "
         "ORDER BY updated DESC,rowid DESC LIMIT 80) "
@@ -54,7 +58,7 @@ def recently_used(store, router):
         "FROM recent JOIN events e ON e.run_id=recent.id "
         "JOIN json_each(e.data,'$.skill_evidence') AS item "
         "WHERE e.kind='tool.completed' AND json_extract(item.value,'$.ok')=1 "
-        "AND json_extract(item.value,'$.kind') IN ('reference','tool') "
+        "AND json_extract(item.value,'$.kind')='reference' "
         "ORDER BY created DESC",
         (_REFERENCE_PREFIX,),
     )
@@ -84,10 +88,12 @@ def _recommend(task, known_credentials):
     from skill_discriminator import pt
     from skill_discriminator.inspection import redact
 
+    github_token = os.environ.get("PAN_BIE_QI_GITHUB_TOKEN")
     if (
         redact(task) != task
-        or _BEARER.search(task)
+        or _OUTBOUND_CREDENTIAL.search(task)
         or any(credential_fields(task))
+        or (github_token and github_token in task)
         or any(secret in task for secret in known_credentials())
     ):
         return {"state": "withheld", "recommendations": []}

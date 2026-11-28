@@ -1,6 +1,6 @@
-import { BookOpen, Clock3, Search, X } from "lucide-react";
+import { BookOpen, Clock3, Link2, Search, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 
 export type SkillReference = {
   id: string;
@@ -19,6 +19,7 @@ const searchMessages = {
   pending: "正在检索公开 Skill，核对来源并匹配本轮任务…",
   empty: "这次没找到证据足够的 Skill。可以补充想要的产出后再找。",
   unavailable: "暂时没能完成公开来源核查，可以重试或直接发送。",
+  unsupported: "更新本地后端后即可查找 Skill。",
   busy: "Skill 查找正在处理其他请求，请稍后再试。",
   withheld: "提示词里检测到凭据。移除凭据后即可联网查找。",
   needs_detail: "写出要处理的内容和想得到的结果，再查找 Skill。",
@@ -71,12 +72,18 @@ export default function ComposerSkills({
         timeoutMs: 55000,
       });
       if (!controller.signal.aborted) setSearch({ task, result });
-    } catch {
-      if (!controller.signal.aborted)
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const unsupported =
+          error instanceof ApiError && [404, 405].includes(error.status);
         setSearch({
           task,
-          result: { state: "unavailable", recommendations: [] },
+          result: {
+            state: unsupported ? "unsupported" : "unavailable",
+            recommendations: [],
+          },
         });
+      }
     } finally {
       if (request.current === controller) request.current = null;
     }
@@ -98,7 +105,7 @@ export default function ComposerSkills({
           >
             <span className="composer-skill-history-label">
               <Clock3 size={13} aria-hidden="true" />
-              最近用过
+              近期 Skill
             </span>
             <div className="composer-skill-history-list">
               {recent.map((skill) => (
@@ -109,11 +116,18 @@ export default function ComposerSkills({
                   title={
                     skill.kind === "public"
                       ? "本机任务中引用过 · 加入提示词"
-                      : "Agent 读取或调用过 · 加入提示词"
+                      : "Agent 成功读取过 · 加入提示词"
                   }
                   disabled={disabled}
                   onClick={() => onReference(skill.reference)}
                 >
+                  {skill.kind === "public" && (
+                    <Link2
+                      size={12}
+                      className="composer-skill-reference-icon"
+                      aria-hidden="true"
+                    />
+                  )}
                   {skill.name}
                 </button>
               ))}
