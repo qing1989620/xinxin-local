@@ -1,9 +1,29 @@
 """Public build identity and local-launcher checks, without importing the ASGI app."""
 
 import hashlib
+import json
+import re
 import sqlite3
 from pathlib import Path
 from importlib import metadata
+from urllib.parse import urlsplit
+
+
+def _archive_installed(name: str, url: str) -> bool:
+    source = urlsplit(url)
+    pin = re.fullmatch(r"sha256=([a-fA-F0-9]{64})", source.fragment)
+    if source.scheme != "https" or not source.hostname or source.username or not pin:
+        raise ValueError("Runtime archives must be HTTPS URLs pinned by SHA-256")
+    try:
+        receipt = metadata.distribution(name).read_text("direct_url.json")
+        installed = json.loads(receipt or "{}")
+        hashes = installed.get("archive_info", {}).get("hashes", {})
+        return (
+            installed.get("url") == source._replace(fragment="").geturl()
+            and hashes.get("sha256") == pin[1].lower()
+        )
+    except (metadata.PackageNotFoundError, ValueError, AttributeError):
+        return False
 
 
 def missing_dependencies(root: Path) -> list[str]:
@@ -14,11 +34,15 @@ def missing_dependencies(root: Path) -> list[str]:
         return ["packaging"]
     missing = []
     for line in (root / "requirements.lock").read_text(encoding="utf-8").splitlines():
-        line = line.partition("#")[0].strip()
-        if not line:
+        line = line.strip()
+        if not line or line.startswith("#"):
             continue
-        requirement = Requirement(line)
+        requirement = Requirement(re.split(r"\s+#", line, maxsplit=1)[0])
         if requirement.marker and not requirement.marker.evaluate():
+            continue
+        if requirement.url:
+            if not _archive_installed(requirement.name, requirement.url):
+                missing.append(requirement.name)
             continue
         pins = list(requirement.specifier)
         if len(pins) != 1 or pins[0].operator != "==" or "*" in pins[0].version:

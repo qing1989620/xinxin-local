@@ -1,2 +1,3 @@
 resources/skills/packages/** -text
 resources/deepseek-tokenizer/* -text
+resources/skillnet/** -text
