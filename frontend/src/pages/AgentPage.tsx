@@ -87,6 +87,11 @@ type Detail = {
   }[];
   runs: Run[];
 };
+function taskWithSkillReferences(task: string, skills: SkillReference[]) {
+  return [task, ...skills.map((skill) => skill.reference)]
+    .filter(Boolean)
+    .join("\n\n");
+}
 const presets = [
   {
     icon: Server,
@@ -132,6 +137,10 @@ export default function AgentPage() {
     [messages, setMessages] = useState<Detail["messages"]>([]),
     [runs, setRuns] = useState<Run[]>([]),
     [draft, setDraft] = useState<string>((location.state as any)?.prompt || ""),
+    [skillSelection, setSkillSelection] = useState<{
+      conversation: string;
+      skills: SkillReference[];
+    }>({ conversation: cid, skills: [] }),
     [permission, setPermission] = useState("read"),
     [server, setServer] = useState((location.state as any)?.serverId || ""),
     [files, setFiles] = useState<FileItem[]>(
@@ -191,6 +200,8 @@ export default function AgentPage() {
     deletionRevision = useRef(0),
     archiveMode = useRef(showArchived);
   const mounted = useRef(true);
+  const selectedSkills =
+    skillSelection.conversation === cid ? skillSelection.skills : [];
   currentCid.current = cid;
   archiveMode.current = showArchived;
   const compactContext = useMedia("(max-width: 1280px)");
@@ -412,18 +423,16 @@ export default function AgentPage() {
   async function send() {
     await submit();
   }
-  function addSkillReference(reference: string) {
-    if (draft.split(/\r?\n/).includes(reference)) {
-      draftRef.current?.focus();
-      return;
-    }
-    const next = draft ? `${draft}\n\n${reference}` : reference;
-    if (next.length > 12000) {
+  function toggleSkillReference(skill: SkillReference) {
+    const chosen = selectedSkills.some((item) => item.id === skill.id);
+    const next = chosen
+      ? selectedSkills.filter((item) => item.id !== skill.id)
+      : [...selectedSkills, skill];
+    if (!chosen && taskWithSkillReferences(draft, next).length > 12000) {
       toast("提示词已接近长度上限，缩短后即可加入 Skill。", true);
       return;
     }
-    setDraft(next);
-    draftRef.current?.focus();
+    setSkillSelection({ conversation: cid, skills: next });
   }
   async function submit(resumeRun?: Run) {
     if (
@@ -438,9 +447,13 @@ export default function AgentPage() {
       toast("正在读取后端能力，请稍候再提交。", true);
       return;
     }
+    const text = taskWithSkillReferences(draft, selectedSkills);
+    if (selectedSkills.length && text.length > (resumeRun ? 4000 : 12000)) {
+      toast("提示词和 Skill 引用超出长度上限，请缩短后再发送。", true);
+      return;
+    }
     setBusy(true);
     setFollow(true);
-    const text = draft;
     const submittedCid = cid;
     try {
       const payload = {
@@ -471,6 +484,7 @@ export default function AgentPage() {
       }
       setDraft("");
       setFiles([]);
+      setSkillSelection({ conversation: cid, skills: [] });
       recentSkills.reload();
       if (!cid)
         navigate(`/agent?conversation=${result.conversation_id}`, {
@@ -534,6 +548,7 @@ export default function AgentPage() {
     navigate("/agent?new=1");
     setDraft("");
     setFiles([]);
+    setSkillSelection({ conversation: "", skills: [] });
     setMobileHistory(false);
     setArchived(false);
     contextRevision.current++;
@@ -1047,9 +1062,32 @@ export default function AgentPage() {
             draft={draft}
             disabled={busy || archived}
             recent={recentSkills.data || []}
-            onReference={addSkillReference}
+            selectedIds={selectedSkills.map((skill) => skill.id)}
+            onReference={toggleSkillReference}
           />
           <div className="composer">
+            {selectedSkills.length > 0 && (
+              <div
+                className="composer-selected-skills"
+                role="group"
+                aria-label="本轮引用的 Skill"
+              >
+                <span className="composer-skill-history-label">本轮引用</span>
+                {selectedSkills.map((skill) => (
+                  <button
+                    key={skill.id}
+                    type="button"
+                    className="composer-skill-chip"
+                    aria-label={`移除引用 ${skill.name}`}
+                    disabled={busy || archived}
+                    onClick={() => toggleSkillReference(skill)}
+                  >
+                    <span>{skill.name}</span>
+                    <X size={13} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+            )}
             <textarea
               ref={draftRef}
               value={draft}

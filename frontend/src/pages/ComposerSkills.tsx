@@ -38,12 +38,14 @@ export default function ComposerSkills({
   draft,
   disabled,
   recent,
+  selectedIds,
   onReference,
 }: {
   draft: string;
   disabled: boolean;
   recent: SkillReference[];
-  onReference: (reference: string) => void;
+  selectedIds: string[];
+  onReference: (skill: SkillReference) => void;
 }) {
   const task = draft.trim();
   const [search, setSearch] = useState<SearchState | null>(null);
@@ -115,11 +117,12 @@ export default function ComposerSkills({
                   className="composer-skill-chip"
                   title={
                     skill.kind === "public"
-                      ? "本机任务中引用过 · 加入提示词"
-                      : "Agent 成功读取过 · 加入提示词"
+                      ? "本机任务中引用过"
+                      : "Agent 成功读取过"
                   }
+                  aria-pressed={selectedIds.includes(skill.id)}
                   disabled={disabled}
-                  onClick={() => onReference(skill.reference)}
+                  onClick={() => onReference(skill)}
                 >
                   {skill.kind === "public" && (
                     <Link2
@@ -186,6 +189,12 @@ export default function ComposerSkills({
                       <a href={skill.url} target="_blank" rel="noreferrer">
                         {skill.name}
                       </a>
+                      <span className="composer-skill-source">
+                        {new URL(skill.url).pathname
+                          .split("/")
+                          .slice(1, 3)
+                          .join("/")}
+                      </span>
                       <p>
                         {skill.reasons
                           .map((reason) => reason.label)
@@ -195,11 +204,12 @@ export default function ComposerSkills({
                     <button
                       type="button"
                       className="composer-skill-chip"
-                      aria-label={`加入提示词：${skill.name}`}
-                      onClick={() => onReference(skill.reference)}
+                      aria-label={`本轮引用 ${skill.name}`}
+                      aria-pressed={selectedIds.includes(skill.id)}
+                      onClick={() => onReference(skill)}
                     >
                       <BookOpen size={13} aria-hidden="true" />
-                      加入提示词
+                      {selectedIds.includes(skill.id) ? "已加入" : "加入本轮"}
                     </button>
                   </div>
                   <details>

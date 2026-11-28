@@ -78,17 +78,26 @@ test("查找由按钮触发，证据和已经提交的引用可从输入框重�
   await expect(results).toContainText("需要 Mermaid 环境");
   await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
 
-  await results.getByRole("button", { name: `加入提示词：${name}` }).click();
-  await expect(draft).toHaveValue(`${task}\n\n${reference}`);
-  await expect(results).toHaveCount(0);
+  const chosen = page.getByRole("group", { name: "本轮引用的 Skill" });
+  await results.getByRole("button", { name: `本轮引用 ${name}` }).click();
+  await expect(chosen).toContainText(name);
+  await expect(draft).toHaveValue(task);
   const submitted = submittedRun(page);
   await page.getByRole("button", { name: "发送任务" }).click();
-  expect((await submitted).ok()).toBe(true);
+  const response = await submitted;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON().task).toBe(
+    `${task}\n\n${reference}`,
+  );
   await expect(draft).toHaveValue("");
+  await expect(chosen).toHaveCount(0);
 
   const history = page.getByRole("region", { name: "最近使用的 Skill" });
   await history.getByRole("button", { name }).click();
-  await expect(draft).toHaveValue(reference);
+  await expect(chosen).toContainText(name);
+  await expect(draft).toHaveValue("");
+  await chosen.getByRole("button", { name: `移除引用 ${name}` }).click();
+  await expect(chosen).toHaveCount(0);
   await expect
     .poll(() =>
       page.evaluate(() => document.documentElement.scrollWidth - innerWidth),

@@ -364,6 +364,7 @@
   font-weight: 600;
 }
 .composer-skill-chip:hover:not(:disabled),
+.composer-skill-chip[aria-pressed="true"],
 .composer-find-skill:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -373,6 +374,7 @@
   opacity: 0.65;
 }
 .composer-skills button:focus-visible,
+.composer-selected-skills button:focus-visible,
 .composer-skills a:focus-visible,
 .composer-skills summary:focus-visible {
   outline: 2px solid var(--accent);
@@ -445,6 +447,10 @@
   font-size: 13px;
   font-weight: 600;
 }
+.composer-skill-source {
+  margin-left: 7px;
+  font-size: 11px;
+}
 .composer-skill-result p {
   margin: 3px 0 2px;
 }
@@ -459,6 +465,23 @@
 }
 .composer-skill-evidence li + li {
   margin-top: 3px;
+}
+.composer-selected-skills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px 1px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.composer-selected-skills .composer-skill-chip {
+  min-height: 28px;
+  background: var(--accent-soft);
+}
+.composer-selected-skills .composer-skill-chip span {
+  max-width: min(45vw, 13rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .agent-v2 .composer {
   border-color: #ced5c9;
