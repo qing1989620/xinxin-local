@@ -9,10 +9,10 @@
 
 ## 试用
 
-在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。启动脚本会随依赖锁文件同步安装 PT 1.8.0，使用固定的公开源码版本。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。
+在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。启动脚本会随依赖锁文件同步安装 PT 1.8.1，使用固定的公开源码版本。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。
 
 联网复用 Xinxin 配置的官方 DeepSeek 模型密钥。显式查找使用 `deepseek-flash` 的 `deepseek_web_search` 工具，最多发送一次模型请求。模型只收到当前任务的前 700 字和 PT 提取的能力关键词。PT 只从真实工具结果中采集 GitHub 链接，同时使用 skills.sh 的候选。模型计费用量以 DeepSeek 返回的 token 数为准。相同搜索近期可复用结果。[DeepSeek 模型联网工具](https://api-docs.deepseek.com/guides/web_tools/)
 
-PT 负责固定提交、开源许可、任务匹配和包内证据。公开目录可以在模型暂时不可用时独立提供候选。结果页显示查找、来源核查和匹配不足对应的状态。GitHub 匿名接口遇到限流时，可在本机 `backend/.env` 配置只具公共仓库读取权限的 `PAN_BIE_QI_GITHUB_TOKEN`，再重启后端。
+查找、固定提交、开源许可、任务匹配和包内证据处理都在后端完成。公开目录可以在模型暂时不可用时独立提供候选。输入框展示通过 PT 核验的推荐和使用依据。Agent 执行任务时，由本地 SkillNet 继续负责技能路由。GitHub 匿名接口遇到限流时，可在本机 `backend/.env` 配置只具公共仓库读取权限的 `PAN_BIE_QI_GITHUB_TOKEN`，再重启后端。
 
 最近使用区从最近更新的 80 个任务及其工具事件中取最多八个去重条目。带链接图标的公开 Skill 来自已提交的引用。本地 Skill 来自 Agent 实际成功读取的事件。对话永久删除后，前端重新读取历史。

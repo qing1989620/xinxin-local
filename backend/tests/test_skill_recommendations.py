@@ -10,7 +10,7 @@ SOURCE = "https://github.com/example/diagrams/blob/" + "a" * 40 + "/skill/SKILL.
 
 
 def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monkeypatch):
-    monkeypatch.delenv("PAN_BIE_QI_DEEPSEEK_API_KEY", raising=False)
+    monkeypatch.setenv("PAN_BIE_QI_DEEPSEEK_API_KEY", "synthetic-legacy-pt-key")
     assert client.put("/api/v1/settings", json={
         "model_api_key": "fixture-web-search",
     }).status_code == 200
@@ -64,9 +64,15 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
     assert item["reference"] == f"参考公开 Skill：[Flowcharts]({SOURCE})"
     assert client.post(path, json={"task": task}).json() == first.json()
     assert calls == [(task, {}, {
-        "limit": 3, "search_online": True, "use_model": False,
+        "limit": 3, "search_online": True, "use_model": True,
         "deepseek_api_key": "fixture-web-search",
     })]
+    assert client.put("/api/v1/settings", json={
+        "model_api_key": "fixture-updated-model-key",
+    }).status_code == 200
+    assert client.post(path, json={"task": task}).json() == first.json()
+    assert calls[-1][2]["deepseek_api_key"] == "fixture-updated-model-key"
+    assert len(calls) == 2
     assert client.get("/api/v1/skills/recently-used").json() == []
 
 
@@ -75,12 +81,10 @@ def test_recognized_credentials_never_reach_pt(client, monkeypatch):
     monkeypatch.setattr(pt, "recommend", lambda *args, **kwargs: calls.append(args))
     known = "synthetic-configured-credential"
     github_token = "synthetic-public-source-credential"
-    deepseek_key = "synthetic-independent-search-credential"
     monkeypatch.setenv("PAN_BIE_QI_GITHUB_TOKEN", github_token)
-    monkeypatch.setenv("PAN_BIE_QI_DEEPSEEK_API_KEY", deepseek_key)
     assert client.put("/api/v1/settings", json={"model_api_key": known}).status_code == 200
     for secret in (
-        "sk-" + "a" * 32, "gho_" + "a" * 36, known, github_token, deepseek_key,
+        "sk-" + "a" * 32, "gho_" + "a" * 36, known, github_token,
         '{"password":"demo-password"}',
     ):
         response = client.post("/api/v1/skills/recommendations", json={"task": f"找工作区 Skill {secret}"})

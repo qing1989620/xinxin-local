@@ -85,13 +85,10 @@ def recently_used(store, router):
 
 
 def _deepseek_key(model_config):
-    dedicated = os.getenv("PAN_BIE_QI_DEEPSEEK_API_KEY", "").strip()
-    if dedicated:
-        return dedicated
-    url, _, key = model_config()
     try:
+        url, _, key = model_config()
         endpoint = urlsplit(url)
-    except ValueError:
+    except (ValueError, TypeError):
         return None
     if endpoint.scheme == "https" and endpoint.netloc.casefold() in {
         "api.deepseek.com", "api.deepseek.com:443",
@@ -100,14 +97,13 @@ def _deepseek_key(model_config):
     return None
 
 
-def _recommend(task, known_credentials, model_config):
+def _recommend(task, known_credentials, deepseek_key):
     # Lazy import keeps the ordinary composer usable when PT cannot start.
     from skill_discriminator import pt
     from skill_discriminator.inspection import redact
     from skill_discriminator.pt_discovery import DEEPSEEK_WEB
 
     github_token = os.environ.get("PAN_BIE_QI_GITHUB_TOKEN")
-    deepseek_key = _deepseek_key(model_config)
     if (
         redact(task) != task
         or _OUTBOUND_CREDENTIAL.search(task)
@@ -119,7 +115,7 @@ def _recommend(task, known_credentials, model_config):
         return {"state": "withheld", "recommendations": []}
     try:
         report = pt.recommend(
-            task, {}, limit=RESULT_LIMIT, search_online=True, use_model=False,
+            task, {}, limit=RESULT_LIMIT, search_online=True, use_model=bool(deepseek_key),
             deepseek_api_key=deepseek_key,
         )
     except pt.TaskDescriptionRequired:
@@ -185,7 +181,8 @@ class SkillRecommendations:
         self.cached = OrderedDict()
 
     async def find(self, task):
-        digest = hashlib.sha256(task.encode()).digest()
+        deepseek_key = await asyncio.to_thread(_deepseek_key, self.model_config)
+        digest = hashlib.sha256(f"{deepseek_key or ''}\0{task}".encode()).digest()
         cached = self.cached.get(digest)
         if cached and cached[0] > time.monotonic():
             self.cached.move_to_end(digest)
@@ -193,15 +190,17 @@ class SkillRecommendations:
         if digest not in self.pending:
             if len(self.pending) >= MAX_CONCURRENT:
                 return {"state": "busy", "recommendations": []}
-            self.pending[digest] = asyncio.create_task(self._find(digest, task))
+            self.pending[digest] = asyncio.create_task(self._find(digest, task, deepseek_key))
         return await asyncio.shield(self.pending[digest])
 
-    async def _find(self, digest, task):
+    async def _find(self, digest, task, deepseek_key):
         try:
             result = await asyncio.to_thread(
-                _recommend, task, self.known_credentials, self.model_config,
+                _recommend, task, self.known_credentials, deepseek_key,
             )
-            if result["state"] == "ready":
+            if result["state"] == "ready" and (
+                not deepseek_key or result["search"]["deepseek"] == "searched"
+            ):
                 self.cached[digest] = (time.monotonic() + CACHE_SECONDS, result)
                 self.cached.move_to_end(digest)
                 if len(self.cached) > CACHE_SIZE:
