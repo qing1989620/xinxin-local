@@ -16,7 +16,7 @@ dependencies = [
   "pypdfium2>=5.14,<6", "rapidocr-onnxruntime>=1.4.4,<2",
   "psutil>=7,<8", "pywin32>=306; sys_platform == 'win32'",
   "onnxruntime>=1.19,<2", "tokenizers>=0.20,<1",
-  "pan-bie-qi @ https://codeload.github.com/qing1989620/pan-bie-qi/zip/b517b84085025d6dc314be0d6906516b7e7e0562#sha256=c2de90e879c0ebd6e88547c2f5fa32b56bfc8aff9bca1803faf9c2c8317f7677",
+  "pan-bie-qi @ https://codeload.github.com/qing1989620/pan-bie-qi/zip/b7de90acd7c4a9d4bd3a40c4092306aa2c85b924#sha256=fcd69e19859e2df0ceab1264dc84a526b81eacc26ae1e54bc88eb24ecd720081",
 ]
 
 [project.optional-dependencies]

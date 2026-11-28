@@ -139,11 +139,14 @@ def _recommend(task, known_credentials, deepseek_key):
                     "url": link,
                 })
         if reasons:
+            conditions = [
+                f"来源尚未证实可{item['label']}" for item in row.get("missing", [])
+            ] + row["conditions_to_check"]
             recommendations.append({
                 **ref,
                 "url": url,
                 "reasons": reasons,
-                "conditions": row["conditions_to_check"][:3],
+                "conditions": conditions[:3],
                 "discovered_via": row["discovery"]["channel"],
             })
     discovery = report["pipeline"]["discovery"]

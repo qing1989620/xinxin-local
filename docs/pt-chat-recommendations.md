@@ -9,7 +9,7 @@
 
 ## 试用
 
-在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。启动脚本会随依赖锁文件同步安装 PT 1.8.1，使用固定的公开源码版本。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。
+在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。启动脚本会随依赖锁文件同步安装 PT 1.8.2，使用固定的公开源码版本。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。
 
 联网复用 Xinxin 配置的官方 DeepSeek 模型密钥。显式查找使用 `deepseek-flash` 的 `deepseek_web_search` 工具，最多发送一次模型请求。模型只收到当前任务的前 700 字和 PT 提取的能力关键词。PT 只从真实工具结果中采集 GitHub 链接，同时使用 skills.sh 的候选。模型计费用量以 DeepSeek 返回的 token 数为准。相同搜索近期可复用结果。[DeepSeek 模型联网工具](https://api-docs.deepseek.com/guides/web_tools/)
 

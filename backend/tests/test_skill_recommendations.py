@@ -33,6 +33,7 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
                         "evidence": {"quote": "Wrong source", "url": "https://example.net"},
                     },
                 ],
+                "missing": [{"id": "png", "label": "导出 PNG"}],
                 "conditions_to_check": ["需要 Mermaid"],
             }],
             "pipeline": {
@@ -59,7 +60,7 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
     assert item["reasons"] == [{
         "label": "用 Mermaid 生成流程图", "quote": "Supports flowcharts.", "url": SOURCE + "#L7",
     }]
-    assert item["conditions"] == ["需要 Mermaid"]
+    assert item["conditions"] == ["来源尚未证实可导出 PNG", "需要 Mermaid"]
     assert item["discovered_via"] == DEEPSEEK_WEB
     assert item["reference"] == f"参考公开 Skill：[Flowcharts]({SOURCE})"
     assert client.post(path, json={"task": task}).json() == first.json()
