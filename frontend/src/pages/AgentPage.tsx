@@ -1080,7 +1080,10 @@ export default function AgentPage() {
                     className="composer-skill-chip"
                     aria-label={`移除引用 ${skill.name}`}
                     disabled={busy || archived}
-                    onClick={() => toggleSkillReference(skill)}
+                    onClick={(event) => {
+                      toggleSkillReference(skill);
+                      if (event.detail === 0) draftRef.current?.focus();
+                    }}
                   >
                     <span>{skill.name}</span>
                     <X size={13} aria-hidden="true" />

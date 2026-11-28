@@ -96,8 +96,9 @@ test("查找由按钮触发，证据和已经提交的引用可从输入框重�
   await history.getByRole("button", { name }).click();
   await expect(chosen).toContainText(name);
   await expect(draft).toHaveValue("");
-  await chosen.getByRole("button", { name: `移除引用 ${name}` }).click();
+  await chosen.getByRole("button", { name: `移除引用 ${name}` }).press("Enter");
   await expect(chosen).toHaveCount(0);
+  await expect(draft).toBeFocused();
   await expect
     .poll(() =>
       page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
