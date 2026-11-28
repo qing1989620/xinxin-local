@@ -2,7 +2,7 @@
 
 Code authored for this repository is MIT licensed (see `../LICENSE`). Third-party material bundled below keeps its own licenses and notices, which are retained alongside the files.
 
-- [pan-bie-qi](https://github.com/qing1989620/pan-bie-qi/tree/b7de90acd7c4a9d4bd3a40c4092306aa2c85b924), PT 1.8.2, installed from a hash-pinned source archive as a backend dependency. The Agent composer uses its public-Skill discovery, assessment, and recommendation API.
+- [pan-bie-qi](https://github.com/qing1989620/pan-bie-qi/tree/7b60ead08c07486e4d1e5462a8ea4c104742e0b2), PT 1.8.3, installed from a hash-pinned source archive as a backend dependency. The Agent composer uses its public-Skill discovery, assessment, and recommendation API.
 
 - `resources/skillnet`: full SkillNet corpus imported from `skillnet-demo` (76 seed skills / 1769 community packages / 36 evolved skills = 1881). Per-package license, source repository, commit and URL are retained in `resources/skillnet/community/catalog.json`; upstream repository attribution in `resources/skillnet/THIRD_PARTY_NOTICES.md`. Community licenses: MIT 1711, Apache-2.0 35, BSD-3-Clause 18, CC0-1.0 2, MIT-0 2, BSD-2-Clause 1. Integrity data (file counts, byte totals, catalog SHA-256, seed-module hashes) is in `resources/skillnet/manifest.json` and verified at load time. Packaged scripts are reference data, not trusted executables.
 
