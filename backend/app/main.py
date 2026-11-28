@@ -345,7 +345,7 @@ def create_app(config=None):
     library = FileLibrary(store)
     router = SkillRouter(store)
     manager = TaskManager(store, auth, config, library, router)
-    recommendations = SkillRecommendations(manager.secret_forms)
+    recommendations = SkillRecommendations(manager.secret_forms, manager.model_config)
     learning_lock = asyncio.Lock()
     learning_request_locks = WeakValueDictionary()
 

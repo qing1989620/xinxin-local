@@ -13,12 +13,15 @@ type Recommendation = SkillReference & {
   url: string;
   reasons: { label: string; quote: string; url: string }[];
   conditions: string[];
+  discovered_via?: string;
 };
 
 const searchMessages = {
   pending: "正在检索公开 Skill，核对来源并匹配本轮任务…",
   empty: "这次没找到证据足够的 Skill。可以补充想要的产出后再找。",
-  unavailable: "暂时没能完成公开来源核查，可以重试或直接发送。",
+  unavailable: "Skill 查询暂时失败，请重试。",
+  discovery_unavailable: "暂时连不上公开搜索服务，请重试。",
+  sources_incomplete: "找到了公开候选，GitHub 来源核查暂未完成。",
   unsupported: "更新本地后端后即可查找 Skill。",
   busy: "Skill 查找正在处理其他请求，请稍后再试。",
   withheld: "提示词里检测到凭据。移除凭据后即可联网查找。",
@@ -28,11 +31,31 @@ const searchMessages = {
 type SearchResult = {
   state: "ready" | Exclude<keyof typeof searchMessages, "pending">;
   recommendations: Recommendation[];
+  search?: {
+    candidates: number;
+    reviewed: number;
+    deepseek: string;
+  };
 };
 type SearchState = {
   task: string;
   result: SearchResult | { state: "pending"; recommendations: [] };
 };
+
+function searchDescription(result: SearchState["result"]) {
+  if (result.state === "ready")
+    return `找到 ${result.recommendations.length} 个 Skill`;
+  if (result.state === "sources_incomplete" && result.search)
+    return `找到了 ${result.search.candidates} 个候选，暂时无法完成 GitHub 来源核查。`;
+  if (result.state === "empty" && result.search?.candidates)
+    return `查到 ${result.search.candidates} 个候选，PT 判别了 ${result.search.reviewed} 个，目前没有足够匹配的推荐。`;
+  if (
+    result.state === "discovery_unavailable" &&
+    result.search?.deepseek === "balance_unavailable"
+  )
+    return "DeepSeek 检索额度不足，公开目录也暂时无法访问。";
+  return searchMessages[result.state];
+}
 
 export default function ComposerSkills({
   draft,
@@ -152,10 +175,7 @@ export default function ComposerSkills({
         </button>
       </div>
       <p className="composer-skill-status" role="status">
-        {current &&
-          (current.state === "ready"
-            ? `找到 ${current.recommendations.length} 个 Skill`
-            : searchMessages[current.state])}
+        {current && searchDescription(current)}
       </p>
       {current && (
         <section
@@ -167,7 +187,7 @@ export default function ComposerSkills({
             {current.state === "ready" ? (
               <strong>推荐 Skill</strong>
             ) : (
-              <span>{searchMessages[current.state]}</span>
+              <span>{searchDescription(current)}</span>
             )}
             <button
               className="icon-button"
@@ -214,6 +234,9 @@ export default function ComposerSkills({
                   </div>
                   <details>
                     <summary>证据与使用条件</summary>
+                    {skill.discovered_via === "DeepSeek Web" && (
+                      <small>由 DeepSeek 模型联网找到</small>
+                    )}
                     <ul className="composer-skill-evidence">
                       {skill.reasons.map((reason, index) => (
                         <li key={`${reason.url}:${index}`}>

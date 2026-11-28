@@ -7,6 +7,7 @@ import os
 import re
 import time
 from collections import OrderedDict
+from urllib.parse import urlsplit
 
 from .public_text import credential_fields
 
@@ -83,25 +84,45 @@ def recently_used(store, router):
     return list(items.values())[:8]
 
 
-def _recommend(task, known_credentials):
+def _deepseek_key(model_config):
+    dedicated = os.getenv("PAN_BIE_QI_DEEPSEEK_API_KEY", "").strip()
+    if dedicated:
+        return dedicated
+    url, _, key = model_config()
+    try:
+        endpoint = urlsplit(url)
+    except ValueError:
+        return None
+    if endpoint.scheme == "https" and endpoint.netloc.casefold() in {
+        "api.deepseek.com", "api.deepseek.com:443",
+    }:
+        return key.strip() or None
+    return None
+
+
+def _recommend(task, known_credentials, model_config):
     # Lazy import keeps the ordinary composer usable when PT cannot start.
     from skill_discriminator import pt
     from skill_discriminator.inspection import redact
+    from skill_discriminator.pt_discovery import DEEPSEEK_WEB
 
     github_token = os.environ.get("PAN_BIE_QI_GITHUB_TOKEN")
+    deepseek_key = _deepseek_key(model_config)
     if (
         redact(task) != task
         or _OUTBOUND_CREDENTIAL.search(task)
         or any(credential_fields(task))
         or (github_token and github_token in task)
+        or (deepseek_key and deepseek_key in task)
         or any(secret in task for secret in known_credentials())
     ):
         return {"state": "withheld", "recommendations": []}
     try:
         report = pt.recommend(
             task, {}, limit=RESULT_LIMIT, search_online=True, use_model=False,
+            deepseek_api_key=deepseek_key,
         )
-    except ValueError:
+    except pt.TaskDescriptionRequired:
         return {"state": "needs_detail", "recommendations": []}
 
     recommendations = []
@@ -127,27 +148,39 @@ def _recommend(task, known_credentials):
                 "url": url,
                 "reasons": reasons,
                 "conditions": row["conditions_to_check"][:3],
+                "discovered_via": row["discovery"]["channel"],
             })
-    if recommendations:
-        return {"state": "ready", "recommendations": recommendations}
-    searched = report["pipeline"]["discovery"]["searched"]
+    discovery = report["pipeline"]["discovery"]
+    found = discovery["candidates"]
+    searched = discovery["searched"]
     counts = report["pipeline"]["assessment"]["counts"]
-    incomplete = (
-        not searched
-        or any(row["state"] != "searched" for row in searched)
-        or any(counts.get(key) for key in (
-            "source_unavailable", "package_review_unavailable", "package_version_mismatch",
-        ))
-    )
-    return {
-        "state": "unavailable" if incomplete else "empty",
-        "recommendations": [],
+    incomplete = sum(counts.get(key, 0) for key in (
+        "source_unavailable", "package_review_unavailable",
+        "package_version_mismatch", "ambiguous_identity",
+    ))
+    search = {
+        "candidates": found,
+        "reviewed": found - incomplete,
+        "deepseek": next(
+            (item["state"] for item in searched if item.get("provider") == DEEPSEEK_WEB),
+            "not_configured",
+        ),
     }
+    if recommendations:
+        state = "ready"
+    elif found and found == incomplete:
+        state = "sources_incomplete"
+    elif not found and not any(item["state"] == "searched" for item in searched):
+        state = "discovery_unavailable"
+    else:
+        state = "empty"
+    return {"state": state, "recommendations": recommendations, "search": search}
 
 
 class SkillRecommendations:
-    def __init__(self, known_credentials):
+    def __init__(self, known_credentials, model_config):
         self.known_credentials = known_credentials
+        self.model_config = model_config
         self.pending = {}
         self.cached = OrderedDict()
 
@@ -165,7 +198,9 @@ class SkillRecommendations:
 
     async def _find(self, digest, task):
         try:
-            result = await asyncio.to_thread(_recommend, task, self.known_credentials)
+            result = await asyncio.to_thread(
+                _recommend, task, self.known_credentials, self.model_config,
+            )
             if result["state"] == "ready":
                 self.cached[digest] = (time.monotonic() + CACHE_SECONDS, result)
                 self.cached.move_to_end(digest)

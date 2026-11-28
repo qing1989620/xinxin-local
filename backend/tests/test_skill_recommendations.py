@@ -1,4 +1,6 @@
+import pytest
 from skill_discriminator import pt
+from skill_discriminator.pt_discovery import DEEPSEEK_WEB
 
 from app.store import now
 from test_platform import client
@@ -8,6 +10,10 @@ SOURCE = "https://github.com/example/diagrams/blob/" + "a" * 40 + "/skill/SKILL.
 
 
 def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monkeypatch):
+    monkeypatch.delenv("PAN_BIE_QI_DEEPSEEK_API_KEY", raising=False)
+    assert client.put("/api/v1/settings", json={
+        "model_api_key": "fixture-web-search",
+    }).status_code == 200
     calls = []
 
     def recommend(task, environment, **options):
@@ -15,6 +21,7 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
         return {
             "recommendations": [{
                 "name": "Flowcharts",
+                "discovery": {"channel": DEEPSEEK_WEB},
                 "source": {"canonical_url": SOURCE},
                 "matches": [
                     {
@@ -28,6 +35,13 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
                 ],
                 "conditions_to_check": ["需要 Mermaid"],
             }],
+            "pipeline": {
+                "discovery": {
+                    "candidates": 1,
+                    "searched": [{"provider": DEEPSEEK_WEB, "state": "searched"}],
+                },
+                "assessment": {"counts": {"eligible": 1}},
+            },
         }
 
     monkeypatch.setattr(pt, "recommend", recommend)
@@ -46,9 +60,13 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
         "label": "用 Mermaid 生成流程图", "quote": "Supports flowcharts.", "url": SOURCE + "#L7",
     }]
     assert item["conditions"] == ["需要 Mermaid"]
+    assert item["discovered_via"] == DEEPSEEK_WEB
     assert item["reference"] == f"参考公开 Skill：[Flowcharts]({SOURCE})"
     assert client.post(path, json={"task": task}).json() == first.json()
-    assert calls == [(task, {}, {"limit": 3, "search_online": True, "use_model": False})]
+    assert calls == [(task, {}, {
+        "limit": 3, "search_online": True, "use_model": False,
+        "deepseek_api_key": "fixture-web-search",
+    })]
     assert client.get("/api/v1/skills/recently-used").json() == []
 
 
@@ -57,16 +75,58 @@ def test_recognized_credentials_never_reach_pt(client, monkeypatch):
     monkeypatch.setattr(pt, "recommend", lambda *args, **kwargs: calls.append(args))
     known = "synthetic-configured-credential"
     github_token = "synthetic-public-source-credential"
+    deepseek_key = "synthetic-independent-search-credential"
     monkeypatch.setenv("PAN_BIE_QI_GITHUB_TOKEN", github_token)
+    monkeypatch.setenv("PAN_BIE_QI_DEEPSEEK_API_KEY", deepseek_key)
     assert client.put("/api/v1/settings", json={"model_api_key": known}).status_code == 200
     for secret in (
-        "sk-" + "a" * 32, "gho_" + "a" * 36, known, github_token,
+        "sk-" + "a" * 32, "gho_" + "a" * 36, known, github_token, deepseek_key,
         '{"password":"demo-password"}',
     ):
         response = client.post("/api/v1/skills/recommendations", json={"task": f"找工作区 Skill {secret}"})
         assert response.json() == {"state": "withheld", "recommendations": []}
         assert secret not in response.text
     assert calls == []
+
+
+@pytest.mark.parametrize("found,counts,provider_outcome,expected,reviewed", [
+    (0, {}, "unavailable", "discovery_unavailable", 0),
+    (0, {}, "searched", "empty", 0),
+    (2, {"source_unavailable": 1, "package_review_unavailable": 1},
+     "searched", "sources_incomplete", 0),
+    (2, {"source_unavailable": 1, "insufficient_task_evidence": 1},
+     "searched", "empty", 1),
+])
+def test_search_and_source_errors_stay_distinct(
+    client, monkeypatch, found, counts, provider_outcome, expected, reviewed,
+):
+    monkeypatch.delenv("PAN_BIE_QI_DEEPSEEK_API_KEY", raising=False)
+    calls = []
+    assert client.put("/api/v1/settings", json={
+        "model_url": "https://example.net/chat/completions",
+        "model_api_key": "synthetic-other-provider",
+    }).status_code == 200
+
+    def recommend(*args, **kwargs):
+        calls.append(kwargs)
+        return {
+            "recommendations": [],
+            "pipeline": {
+                "discovery": {
+                    "candidates": found,
+                    "searched": [{"provider": "skills.sh", "state": provider_outcome}],
+                },
+                "assessment": {"counts": counts},
+            },
+        }
+
+    monkeypatch.setattr(pt, "recommend", recommend)
+    response = client.post("/api/v1/skills/recommendations", json={"task": "做一张流程图"})
+    assert response.json() == {
+        "state": expected, "recommendations": [],
+        "search": {"candidates": found, "reviewed": reviewed, "deepseek": "not_configured"},
+    }
+    assert calls[0]["deepseek_api_key"] is None
 
 
 def test_recent_skills_deduplicate_successful_local_reads_and_submitted_public_refs(client):
