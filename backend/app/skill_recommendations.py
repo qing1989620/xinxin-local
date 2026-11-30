@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from .public_text import credential_fields
 
 logger = logging.getLogger(__name__)
-RESULT_LIMIT = 3
+RESULT_LIMIT = 5
 MAX_CONCURRENT = 2
 CACHE_SIZE = 24
 CACHE_SECONDS = 180

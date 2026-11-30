@@ -65,7 +65,7 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
     assert item["reference"] == f"参考公开 Skill：[Flowcharts]({SOURCE})"
     assert client.post(path, json={"task": task}).json() == first.json()
     assert calls == [(task, {}, {
-        "limit": 3, "search_online": True, "use_model": True,
+        "limit": 5, "search_online": True, "use_model": True,
         "deepseek_api_key": "fixture-web-search",
     })]
     assert client.put("/api/v1/settings", json={
@@ -75,6 +75,42 @@ def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monk
     assert calls[-1][2]["deepseek_api_key"] == "fixture-updated-model-key"
     assert len(calls) == 2
     assert client.get("/api/v1/skills/recently-used").json() == []
+
+
+def test_recommendation_returns_five_distinct_verified_sources(client, monkeypatch):
+    def recommend(task, environment, **options):
+        assert options["limit"] == 5
+        rows = []
+        for index in range(6):
+            source = SOURCE.replace("/skill/", f"/skill-{index}/")
+            rows.append({
+                "name": f"Flowcharts {index}",
+                "source": {"canonical_url": source},
+                "discovery": {"channel": "skills.sh"},
+                "matches": [{
+                    "label": "生成流程图",
+                    "evidence": {"quote": "Supports flowcharts.", "url": source + "#L7"},
+                }],
+                "conditions_to_check": [],
+            })
+        return {
+            "recommendations": rows,
+            "pipeline": {
+                "discovery": {"candidates": 6, "searched": []},
+                "assessment": {"counts": {"eligible": 6}},
+            },
+        }
+
+    monkeypatch.setattr(pt, "recommend", recommend)
+    response = client.post("/api/v1/skills/recommendations", json={"task": "做一张流程图"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["state"] == "ready"
+    assert len(result["recommendations"]) == 5
+    assert [row["url"] for row in result["recommendations"]] == [
+        SOURCE.replace("/skill/", f"/skill-{index}/") for index in range(5)
+    ]
+    assert all(row["reasons"][0]["url"] == row["url"] + "#L7" for row in result["recommendations"])
 
 
 def test_recognized_credentials_never_reach_pt(client, monkeypatch):

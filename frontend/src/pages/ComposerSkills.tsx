@@ -1,5 +1,17 @@
-import { BookOpen, Clock3, Link2, Search, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  BookOpen,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  FileSearch,
+  Link2,
+  ListChecks,
+  Search,
+  X,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { api, ApiError } from "../api";
 
 export type SkillReference = {
@@ -48,6 +60,272 @@ function searchDescription(result: SearchState["result"]) {
   )
     return "DeepSeek 账户额度不足，暂时无法联网查找。";
   return searchMessages[result.state];
+}
+
+const recommendationTitle = "推荐 Skill";
+
+function RecommendedSkills({
+  id,
+  skills,
+  selectedIds,
+  onReference,
+  onClose,
+}: {
+  id: string;
+  skills: Recommendation[];
+  selectedIds: string[];
+  onReference: (skill: SkillReference) => void;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const track = useRef<HTMLUListElement>(null);
+  const evidence = useRef<HTMLElement>(null);
+  const evidenceButton = useRef<HTMLButtonElement>(null);
+  const [expanded, setExpanded] = useState<Recommendation | null>(null);
+  const [navigation, setNavigation] = useState({
+    previous: false,
+    next: false,
+  });
+  const trackId = id + "-list";
+  const evidenceId = id + "-evidence";
+
+  useEffect(() => {
+    const list = track.current;
+    const region = panel.current;
+    if (!list || !region) return;
+
+    const measure = () => {
+      const max = list.scrollWidth - list.clientWidth;
+      const position = list.scrollLeft;
+      const previous = position > 2;
+      const next = position < max - 2;
+      region.style.setProperty(
+        "--skill-scroll-position",
+        String(max > 0 ? Math.max(0, Math.min(1, position / max)) : 0),
+      );
+      setNavigation((current) =>
+        current.previous === previous && current.next === next
+          ? current
+          : { previous, next },
+      );
+    };
+
+    const resize = new ResizeObserver(measure);
+    resize.observe(list);
+    list.addEventListener("scroll", measure, { passive: true });
+    measure();
+    return () => {
+      resize.disconnect();
+      list.removeEventListener("scroll", measure);
+    };
+  }, [skills]);
+
+  useEffect(() => {
+    if (expanded) {
+      evidence.current?.scrollIntoView({ block: "nearest" });
+      evidence.current?.focus({ preventScroll: true });
+    }
+  }, [expanded]);
+
+  function move(direction: -1 | 1) {
+    const list = track.current;
+    const card = list?.firstElementChild;
+    if (!list || !card) return;
+    const gap = Number.parseFloat(getComputedStyle(list).columnGap) || 0;
+    list.scrollBy({
+      left: direction * (card.getBoundingClientRect().width + gap),
+    });
+  }
+
+  function closeEvidence() {
+    setExpanded(null);
+    evidenceButton.current?.focus();
+  }
+
+  const scrollable = navigation.previous || navigation.next;
+
+  return (
+    <section
+      ref={panel}
+      id={id}
+      className="composer-skill-results composer-skill-results-ready"
+      aria-label="Skill 查找结果"
+      data-scrollable={scrollable}
+    >
+      <div className="composer-skill-results-header">
+        <div className="composer-skill-results-heading">
+          <strong>
+            <span className="composer-skill-status">{recommendationTitle}</span>
+            {Array.from(recommendationTitle, (character, index) => (
+              <span
+                key={index}
+                aria-hidden="true"
+                style={{ "--skill-character": index } as CSSProperties}
+              >
+                {character}
+              </span>
+            ))}
+          </strong>
+          <span className="composer-skill-count">{skills.length} 条</span>
+        </div>
+        <div className="composer-skill-results-actions">
+          {scrollable && (
+            <>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="上一条 Skill"
+                aria-controls={trackId}
+                aria-disabled={!navigation.previous}
+                onClick={() => navigation.previous && move(-1)}
+              >
+                <ChevronLeft size={16} aria-hidden="true" />
+              </button>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="下一条 Skill"
+                aria-controls={trackId}
+                aria-disabled={!navigation.next}
+                onClick={() => navigation.next && move(1)}
+              >
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+            </>
+          )}
+          <button
+            className="icon-button"
+            type="button"
+            aria-label="收起 Skill 查找结果"
+            onClick={onClose}
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <ul
+        id={trackId}
+        ref={track}
+        className="composer-skill-results-list"
+        role="list"
+        aria-label="推荐的 Skill"
+      >
+        {skills.map((skill, index) => {
+          const selected = selectedIds.includes(skill.id);
+          const showingEvidence = expanded?.id === skill.id;
+          const summary = skill.reasons
+            .map((reason) => reason.label)
+            .join(" · ");
+          const source = new URL(skill.url).pathname
+            .split("/")
+            .slice(1, 3)
+            .join("/");
+          return (
+            <li
+              key={skill.id}
+              style={{ "--skill-card-order": index } as CSSProperties}
+            >
+              <article className="composer-skill-card" data-selected={selected}>
+                <div className="composer-skill-card-content">
+                  <a
+                    className="composer-skill-name"
+                    href={skill.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={skill.name}
+                  >
+                    <span>{skill.name}</span>
+                  </a>
+                  <span className="composer-skill-source" title={source}>
+                    {source}
+                  </span>
+                  <p title={summary}>{summary}</p>
+                  <div className="composer-skill-card-actions">
+                    <button
+                      className="composer-skill-details"
+                      type="button"
+                      aria-label={"证据与使用条件 " + skill.name}
+                      aria-expanded={showingEvidence}
+                      aria-controls={evidenceId}
+                      onClick={(event) => {
+                        evidenceButton.current = event.currentTarget;
+                        setExpanded(showingEvidence ? null : skill);
+                      }}
+                    >
+                      <ChevronDown size={13} aria-hidden="true" />
+                      证据与使用条件
+                    </button>
+                    <button
+                      type="button"
+                      className="composer-skill-chip composer-skill-pick"
+                      aria-label={"本轮引用 " + skill.name}
+                      aria-pressed={selected}
+                      onClick={() => onReference(skill)}
+                    >
+                      {selected ? (
+                        <Check size={13} aria-hidden="true" />
+                      ) : (
+                        <BookOpen size={13} aria-hidden="true" />
+                      )}
+                      <span
+                        className="composer-skill-pick-label"
+                        aria-hidden="true"
+                      >
+                        <span>加入本轮</span>
+                        <span>已加入</span>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </li>
+          );
+        })}
+      </ul>
+      <section
+        id={evidenceId}
+        ref={evidence}
+        className="composer-skill-evidence-panel"
+        aria-label={expanded ? expanded.name + " 的证据与使用条件" : undefined}
+        hidden={!expanded}
+        tabIndex={-1}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.stopPropagation();
+            closeEvidence();
+          }
+        }}
+      >
+        {expanded && (
+          <div key={expanded.id}>
+            <div className="composer-skill-evidence-heading">
+              <strong>{expanded.name}</strong>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="收起证据"
+                onClick={closeEvidence}
+              >
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+            <ul className="composer-skill-evidence">
+              {expanded.reasons.map((reason, index) => (
+                <li key={reason.url + ":" + index}>
+                  <a href={reason.url} target="_blank" rel="noreferrer">
+                    {reason.quote || reason.label}
+                  </a>
+                </li>
+              ))}
+              {expanded.conditions.map((condition, index) => (
+                <li key={condition + ":" + index}>{condition}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+    </section>
+  );
 }
 
 export default function ComposerSkills({
@@ -170,81 +448,51 @@ export default function ComposerSkills({
       <p className="composer-skill-status" role="status">
         {current && searchDescription(current)}
       </p>
-      {current && (
-        <section
-          className="composer-skill-results"
+      {current?.state === "ready" ? (
+        <RecommendedSkills
           id={panelId}
-          aria-label="Skill 查找结果"
-        >
-          <div className="composer-skill-results-header">
-            {current.state === "ready" ? (
-              <strong>推荐 Skill</strong>
-            ) : (
-              <span>{searchDescription(current)}</span>
-            )}
-            <button
-              className="icon-button"
-              type="button"
-              aria-label={
-                pending ? "停止等待 Skill 查找" : "收起 Skill 查找结果"
-              }
-              onClick={close}
-            >
-              <X size={15} aria-hidden="true" />
-            </button>
-          </div>
-          {current.state === "ready" && (
-            <ul className="composer-skill-results-list">
-              {current.recommendations.map((skill) => (
-                <li key={skill.id}>
-                  <div className="composer-skill-result">
-                    <div>
-                      <a href={skill.url} target="_blank" rel="noreferrer">
-                        {skill.name}
-                      </a>
-                      <span className="composer-skill-source">
-                        {new URL(skill.url).pathname
-                          .split("/")
-                          .slice(1, 3)
-                          .join("/")}
-                      </span>
-                      <p>
-                        {skill.reasons
-                          .map((reason) => reason.label)
-                          .join(" · ")}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="composer-skill-chip"
-                      aria-label={`本轮引用 ${skill.name}`}
-                      aria-pressed={selectedIds.includes(skill.id)}
-                      onClick={() => onReference(skill)}
-                    >
-                      <BookOpen size={13} aria-hidden="true" />
-                      {selectedIds.includes(skill.id) ? "已加入" : "加入本轮"}
-                    </button>
-                  </div>
-                  <details>
-                    <summary>证据与使用条件</summary>
-                    <ul className="composer-skill-evidence">
-                      {skill.reasons.map((reason, index) => (
-                        <li key={`${reason.url}:${index}`}>
-                          <a href={reason.url} target="_blank" rel="noreferrer">
-                            {reason.quote || reason.label}
-                          </a>
-                        </li>
-                      ))}
-                      {skill.conditions.map((condition) => (
-                        <li key={condition}>{condition}</li>
-                      ))}
-                    </ul>
-                  </details>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+          skills={current.recommendations}
+          selectedIds={selectedIds}
+          onReference={onReference}
+          onClose={close}
+        />
+      ) : (
+        current && (
+          <section
+            className="composer-skill-results"
+            id={panelId}
+            aria-label="Skill 查找结果"
+          >
+            <div className="composer-skill-results-header">
+              <div
+                className="composer-skill-search-message"
+                data-pending={pending}
+              >
+                {pending && (
+                  <span
+                    className="composer-skill-search-frames"
+                    aria-hidden="true"
+                  >
+                    <Search size={15} />
+                    <FileSearch size={15} />
+                    <ListChecks size={15} />
+                  </span>
+                )}
+                <span>{searchDescription(current)}</span>
+              </div>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label={
+                  pending ? "停止等待 Skill 查找" : "收起 Skill 查找结果"
+                }
+                onClick={close}
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+          </section>
+        )
       )}
     </div>
   );

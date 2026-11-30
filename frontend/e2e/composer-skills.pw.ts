@@ -114,6 +114,125 @@ test("查找由按钮触发，证据和已经提交的引用可从输入框重�
   expect(payloads).toHaveLength(1);
 });
 
+test("五条推荐可横滑和多选，动效遵循系统偏好", async ({
+  page,
+  request,
+}, testInfo) => {
+  const names = [
+    "Mermaid Flowcharts",
+    "Mermaid Diagrams",
+    "固定版本的 CI 发布图",
+    "Sequence and Deployment Diagrams",
+    "可用于离线项目的 Mermaid 分支发布与回滚流程图完整版",
+  ];
+  const items = names.map((name, index) => {
+    const url =
+      "https://github.com/example/motion-" +
+      testInfo.project.name +
+      "-" +
+      index +
+      "/blob/" +
+      "b".repeat(40) +
+      "/examples/SKILL.md";
+    return {
+      id: url,
+      name,
+      kind: "public",
+      reference: "参考公开 Skill：[" + name + "](" + url + ")",
+      url,
+      reasons: [
+        {
+          label: "用 Mermaid 生成流程图",
+          quote: "Document evidence " + index,
+          url: url + "#L9",
+        },
+      ],
+      conditions: ["需要 Mermaid 环境"],
+    };
+  });
+  await page.route("**/api/v1/skills/recommendations", (route) =>
+    route.fulfill({ json: { state: "ready", recommendations: items } }),
+  );
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const draft = await openAgent(page, request);
+  const task = "帮我用 Mermaid 画一次发布和回滚流程";
+  await draft.fill(task);
+  await page.getByRole("button", { name: "寻找 Skill" }).click();
+  const results = page.getByRole("region", { name: "Skill 查找结果" });
+  const track = results.getByRole("list", { name: "推荐的 Skill" });
+  await expect(results.getByText("5 条", { exact: true })).toBeVisible();
+  await expect(track.getByRole("listitem")).toHaveCount(5);
+  await expect(track).toHaveCSS("scroll-snap-type", "x mandatory");
+  await expect(track).toHaveCSS("scroll-behavior", "smooth");
+  const first = track.getByRole("button", { name: "本轮引用 " + names[0] });
+  await first.click();
+
+  const next = results.getByRole("button", { name: "下一条 Skill" });
+  await next.press("Enter");
+  await expect
+    .poll(() => track.evaluate((list) => list.scrollLeft))
+    .toBeGreaterThan(20);
+  const lastName = names[names.length - 1];
+  const last = track.getByRole("button", { name: "本轮引用 " + lastName });
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    results.getByRole("button", { name: "上一条 Skill" }),
+  ).toBeEnabled();
+  await expect(
+    page.getByRole("group", { name: "本轮引用的 Skill" }),
+  ).toContainText(names[0]);
+  await expect(
+    page.getByRole("group", { name: "本轮引用的 Skill" }),
+  ).toContainText(lastName);
+  await expect(draft).toHaveValue(task);
+
+  const toggle = track.getByRole("button", {
+    name: "证据与使用条件 " + lastName,
+  });
+  await toggle.press("Enter");
+  const evidence = results.getByRole("region", {
+    name: lastName + " 的证据与使用条件",
+  });
+  await expect(evidence).toBeFocused();
+  await expect(
+    evidence.getByRole("link", { name: "Document evidence 4" }),
+  ).toHaveAttribute("href", items[4].url + "#L9");
+  await evidence.press("Escape");
+  await expect(evidence).toHaveCount(0);
+  await expect(toggle).toBeFocused();
+
+  const shimmer = track.locator(".composer-skill-name span").last();
+  const float = track.locator(".composer-skill-card").last();
+  await expect(shimmer).toHaveCSS("animation-name", "composer-skill-shimmer");
+  expect(
+    await float.evaluate(
+      (card) => getComputedStyle(card, "::before").animationName,
+    ),
+  ).toBe("composer-skill-float");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(shimmer).toHaveCSS("animation-name", "none");
+  expect(
+    await float.evaluate(
+      (card) => getComputedStyle(card, "::before").animationName,
+    ),
+  ).toBe("none");
+  await expect(track).toHaveCSS("scroll-behavior", "auto");
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    )
+    .toBeLessThanOrEqual(1);
+
+  const submitted = submittedRun(page);
+  await page.getByRole("button", { name: "发送任务" }).click();
+  const response = await submitted;
+  expect(response.ok()).toBe(true);
+  expect(response.request().postDataJSON().task).toBe(
+    [task, items[0].reference, items[4].reference].join("\n\n"),
+  );
+});
+
 test("编辑清除旧结果，等待查找时仍可发送普通任务", async ({
   page,
   request,
