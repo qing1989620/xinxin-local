@@ -93,11 +93,12 @@ def test_recommendation_returns_five_distinct_verified_sources(client, monkeypat
                 }],
                 "conditions_to_check": [],
             })
+        rows.insert(1, rows[0])
         return {
             "recommendations": rows,
             "pipeline": {
-                "discovery": {"candidates": 6, "searched": []},
-                "assessment": {"counts": {"eligible": 6}},
+                "discovery": {"candidates": len(rows), "searched": []},
+                "assessment": {"counts": {"eligible": len(rows)}},
             },
         }
 

@@ -110,11 +110,24 @@ function RecommendedSkills({
       );
     };
 
+    const reveal = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.intersectionRatio >= 0.55) {
+            entry.target.setAttribute("data-revealed", "");
+            reveal.unobserve(entry.target);
+          }
+        }
+      },
+      { root: list, threshold: 0.55 },
+    );
+    for (const card of list.children) reveal.observe(card);
     const resize = new ResizeObserver(measure);
     resize.observe(list);
     list.addEventListener("scroll", measure, { passive: true });
     measure();
     return () => {
+      reveal.disconnect();
       resize.disconnect();
       list.removeEventListener("scroll", measure);
     };
@@ -312,6 +325,11 @@ function RecommendedSkills({
             <ul className="composer-skill-evidence">
               {expanded.reasons.map((reason, index) => (
                 <li key={reason.url + ":" + index}>
+                  {reason.quote && reason.quote !== reason.label && (
+                    <strong className="composer-skill-evidence-label">
+                      {reason.label}
+                    </strong>
+                  )}
                   <a href={reason.url} target="_blank" rel="noreferrer">
                     {reason.quote || reason.label}
                   </a>

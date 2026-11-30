@@ -122,10 +122,11 @@ def _recommend(task, known_credentials, deepseek_key):
         return {"state": "needs_detail", "recommendations": []}
 
     recommendations = []
-    for row in report["recommendations"][:RESULT_LIMIT]:
+    seen = set()
+    for row in report["recommendations"]:
         url = row["source"]["canonical_url"]
         ref = public_reference(row["name"], url)
-        if ref is None:
+        if ref is None or url in seen:
             continue
         reasons = []
         for match in row["matches"][:3]:
@@ -149,6 +150,9 @@ def _recommend(task, known_credentials, deepseek_key):
                 "conditions": conditions[:3],
                 "discovered_via": row["discovery"]["channel"],
             })
+            seen.add(url)
+            if len(recommendations) == RESULT_LIMIT:
+                break
     discovery = report["pipeline"]["discovery"]
     found = discovery["candidates"]
     searched = discovery["searched"]

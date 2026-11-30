@@ -486,7 +486,7 @@
   position: relative;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: clamp(13.5rem, 43%, 17rem);
+  grid-auto-columns: clamp(12.25rem, calc((100% - 18px) / 3), 17rem);
   gap: 9px;
   margin: 0;
   padding: 10px 10px 12px;
@@ -637,6 +637,11 @@
 .composer-skill-evidence li + li {
   margin-top: 3px;
 }
+.composer-skill-evidence-label {
+  display: block;
+  color: var(--ink);
+  font-weight: 550;
+}
 @media (max-width: 600px) {
   .composer-skill-results-list {
     grid-auto-columns: min(83%, 16.5rem);
@@ -658,14 +663,16 @@
     animation-delay: calc(var(--skill-character) * 26ms);
   }
   .composer-skill-card::before {
+    transition: border-color 170ms ease-out, background-color 170ms ease-out;
+  }
+  .composer-skill-results-list > [data-revealed] .composer-skill-card::before {
     animation: composer-skill-float 2.05s ease-in-out 2;
     animation-delay: calc(var(--skill-card-order) * 88ms);
-    transition: border-color 170ms ease-out, background-color 170ms ease-out;
   }
   .composer-skill-card:is(:hover, :focus-within)::before {
     animation-play-state: paused;
   }
-  .composer-skill-card-content {
+  .composer-skill-results-list > [data-revealed] .composer-skill-card-content {
     animation: composer-skill-card-in 250ms cubic-bezier(.2, .72, .25, 1) both;
     animation-delay: calc(var(--skill-card-order) * 64ms);
   }
@@ -722,6 +729,8 @@
         background-size: 260% 100%;
         background-position: 100% 50%;
         color: transparent;
+      }
+      .composer-skill-results-list > [data-revealed] .composer-skill-name span {
         animation: composer-skill-shimmer 2s ease-in-out 2;
         animation-delay: calc(var(--skill-card-order) * 110ms);
       }

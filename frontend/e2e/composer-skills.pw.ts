@@ -164,18 +164,55 @@ test("五条推荐可横滑和多选，动效遵循系统偏好", async ({
   await expect(track.getByRole("listitem")).toHaveCount(5);
   await expect(track).toHaveCSS("scroll-snap-type", "x mandatory");
   await expect(track).toHaveCSS("scroll-behavior", "smooth");
+  const lastCard = track.getByRole("listitem").last();
+  await expect(lastCard).not.toHaveAttribute("data-revealed", "");
   const first = track.getByRole("button", { name: "本轮引用 " + names[0] });
   await first.click();
 
   const next = results.getByRole("button", { name: "下一条 Skill" });
   await next.press("Enter");
   await expect
-    .poll(() => track.evaluate((list) => list.scrollLeft))
-    .toBeGreaterThan(20);
+    .poll(() =>
+      track.evaluate((list) => {
+        const [firstCard, secondCard] = Array.from(list.children);
+        const distance =
+          secondCard.getBoundingClientRect().left -
+          firstCard.getBoundingClientRect().left;
+        return Math.abs(list.scrollLeft - distance);
+      }),
+    )
+    .toBeLessThan(2);
+  if (testInfo.project.name === "mobile") {
+    const bounds = await track.boundingBox();
+    if (!bounds) throw new Error("The recommendation list is not visible.");
+    const touch = await page.context().newCDPSession(page);
+    const start = bounds.x + bounds.width - 30;
+    const y = bounds.y + bounds.height / 2;
+    const before = await track.evaluate((list) => list.scrollLeft);
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: start, y }],
+    });
+    for (let step = 1; step <= 6; step++) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: start - (step * (bounds.width - 65)) / 6, y }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await touch.detach();
+    await expect
+      .poll(() => track.evaluate((list) => list.scrollLeft))
+      .toBeGreaterThan(before + 30);
+  }
   const lastName = names[names.length - 1];
   const last = track.getByRole("button", { name: "本轮引用 " + lastName });
   await last.click();
   await expect(last).toHaveAttribute("aria-pressed", "true");
+  await expect(lastCard).toHaveAttribute("data-revealed", "");
   await expect(
     results.getByRole("button", { name: "上一条 Skill" }),
   ).toBeEnabled();
@@ -195,6 +232,7 @@ test("五条推荐可横滑和多选，动效遵循系统偏好", async ({
     name: lastName + " 的证据与使用条件",
   });
   await expect(evidence).toBeFocused();
+  await expect(evidence.getByText("用 Mermaid 生成流程图")).toBeVisible();
   await expect(
     evidence.getByRole("link", { name: "Document evidence 4" }),
   ).toHaveAttribute("href", items[4].url + "#L9");
