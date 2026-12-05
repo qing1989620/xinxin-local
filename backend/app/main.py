@@ -40,6 +40,7 @@ from .model import ModelGateway, endpoint
 from .network import local_addresses
 from .mail import MailCodes
 from .skill_recommendations import SkillRecommendations, recently_used
+from .pt_workflows import prepare_workflow
 from .skills import SkillRouter
 from .skill_trace import with_skill_traces
 from .store import Store, encode, now, uid
@@ -231,6 +232,7 @@ class RunInput(ExecutionInput):
 
 class SkillRecommendationInput(Input):
     task: str = Field(min_length=1, max_length=12000)
+    focus: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{1,80}$")]] = Field(default_factory=list, max_length=16)
 
 
 class ContinueInput(ExecutionInput):
@@ -901,8 +903,8 @@ def create_app(config=None):
     @app.post("/api/v1/runs", dependencies=[Depends(owner)])
     async def submit(body: RunInput):
         task = body.task
-        if body.file_ids:
-            attachments = [library.get(ident) for ident in body.file_ids]
+        attachments = [library.get(ident) for ident in body.file_ids]
+        if attachments:
             task += "\n\n本轮附件（使用文件工具读取）：" + encode(
                 [{"id": f["id"], "name": f["name"]} for f in attachments]
             )
@@ -916,6 +918,9 @@ def create_app(config=None):
                 calls = existing["max_calls"]
             if "max_seconds" not in body.model_fields_set:
                 seconds = existing["max_seconds"]
+        pt_plan, operation = prepare_workflow(
+            body.task, attachments, manager, server_id=body.server_id, allow_memory=body.allow_memory,
+        )
         return await manager.submit(
             task,
             body.conversation_id,
@@ -924,9 +929,12 @@ def create_app(config=None):
             calls,
             seconds,
             body.request_key,
+            operation=operation,
             allow_memory=body.allow_memory,
             max_total_tokens=body.max_total_tokens,
             context_window_tokens=body.context_window_tokens,
+            pt_plan=pt_plan,
+            pt_references=recommendations.selected_evidence(body.task),
         )
 
     @app.get("/api/v1/runs/{ident}", dependencies=[Depends(owner)])
@@ -1044,7 +1052,7 @@ def create_app(config=None):
 
     @app.post("/api/v1/skills/recommendations", dependencies=[Depends(owner)])
     async def recommend_skills(body: SkillRecommendationInput):
-        return await recommendations.find(body.task)
+        return await recommendations.find(body.task, tuple(dict.fromkeys(body.focus)))
 
     @app.get("/api/v1/skills/recently-used", dependencies=[Depends(owner)])
     def recently_used_skills():

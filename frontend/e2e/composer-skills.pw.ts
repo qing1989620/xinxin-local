@@ -271,6 +271,96 @@ test("五条推荐可横滑和多选，动效遵循系统偏好", async ({
   );
 });
 
+test("补查保留原任务，只发送缺项 ID 并能返回原推荐", async ({
+  page,
+  request,
+}) => {
+  const task = "读取两份 PLY 点云并配准，对比误差";
+  const original = [
+    { id: "point_cloud_registration", label: "做三维点云配准", covered: true },
+    { id: "point_cloud_ply", label: "读取 PLY 点云", covered: false },
+    { id: "point_cloud_error", label: "评估点云配准误差", covered: false },
+  ];
+  const seen: unknown[] = [];
+  await page.route("**/api/v1/skills/recommendations", async (route) => {
+    const payload = route.request().postDataJSON();
+    seen.push(payload);
+    const focused = Boolean(payload.focus);
+    const url =
+      "https://github.com/example/" +
+      (focused ? "read" : "register") +
+      "/blob/" +
+      "c".repeat(40) +
+      "/SKILL.md";
+    const requirement = original[focused ? 1 : 0];
+    const name = focused ? "PLY Reader" : "Point Cloud Registration";
+    await route.fulfill({
+      json: {
+        state: "ready",
+        requirements: focused
+          ? [{ ...original[1], covered: true }, original[2]]
+          : original,
+        recommendations: [
+          {
+            id: url,
+            name,
+            kind: "public",
+            reference: "参考公开 Skill：[" + name + "](" + url + ")",
+            url,
+            reasons: [
+              {
+                label: requirement.label,
+                quote: requirement.label,
+                url: url + "#L3",
+              },
+            ],
+            conditions: [],
+          },
+        ],
+      },
+    });
+  });
+  const draft = await openAgent(page, request);
+  await draft.fill(task);
+  await page.getByRole("button", { name: "寻找 Skill" }).click();
+  const results = page.getByRole("region", { name: "Skill 查找结果" });
+  await expect(results.getByText("任务依据 1/3")).toBeVisible();
+  await results.getByText("任务依据 1/3").click();
+  await expect(results.getByText("读取 PLY 点云 · 待核实")).toBeVisible();
+  await results.getByRole("button", { name: "补查 2 项待核实能力" }).click();
+  await expect(results.getByRole("link", { name: "PLY Reader" })).toBeVisible();
+  await expect(results.getByText("补查依据 1/2")).toBeVisible();
+  expect(seen).toEqual([
+    { task },
+    { task, focus: ["point_cloud_ply", "point_cloud_error"] },
+  ]);
+  await results.getByRole("button", { name: "返回原推荐" }).click();
+  await expect(
+    results.getByRole("link", { name: "Point Cloud Registration" }),
+  ).toBeVisible();
+  await expect(draft).toHaveValue(task);
+  expect(seen).toHaveLength(2);
+});
+
+test("直接发送时可走本机流程并看到验收回执", async ({ page, request }) => {
+  const draft = await openAgent(page, request);
+  let lookups = 0;
+  page.on("request", (attempt) => {
+    if (new URL(attempt.url()).pathname === "/api/v1/skills/recommendations")
+      lookups++;
+  });
+  await draft.fill("用 Mermaid 画一张流程图：提交 → 测试 → 发布");
+  const submitted = submittedRun(page);
+  await page.getByRole("button", { name: "发送任务" }).click();
+  expect((await submitted).ok()).toBe(true);
+  await expect(
+    page.getByText("Mermaid 顺序流程图 · 已完成本机校验"),
+  ).toBeVisible();
+  await expect(page.getByText("3 个步骤")).toBeVisible();
+  await expect(page.getByText("2 条顺序连线")).toBeVisible();
+  expect(lookups).toBe(0);
+});
+
 test("编辑清除旧结果，等待查找时仍可发送普通任务", async ({
   page,
   request,

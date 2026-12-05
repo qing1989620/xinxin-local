@@ -1,9 +1,12 @@
+import json
+
+import httpx
 import pytest
 from skill_discriminator import pt
 from skill_discriminator.pt_discovery import DEEPSEEK_WEB
 
 from app.store import now
-from test_platform import client
+from test_platform import client, frames, wait_run
 
 
 SOURCE = "https://github.com/example/diagrams/blob/" + "a" * 40 + "/skill/SKILL.md"
@@ -129,6 +132,56 @@ def test_recognized_credentials_never_reach_pt(client, monkeypatch):
         assert response.json() == {"state": "withheld", "recommendations": []}
         assert secret not in response.text
     assert calls == []
+
+
+def test_focused_search_keeps_original_task_and_delivers_checked_source(client, monkeypatch):
+    desired = {"id": "point_cloud_error", "label": "评估点云配准误差"}
+    task = "对两份 PLY 点云做配准并对比误差"
+    pin = SOURCE + "#L7"
+    seen = []
+
+    def recommend(received, environment, **options):
+        seen.append((received, options.get("focus")))
+        return {
+            "requirements": [desired],
+            "recommendations": [{
+                "name": "Point Cloud Example",
+                "source": {"canonical_url": SOURCE},
+                "discovery": {"channel": "skills.sh"},
+                "matches": [{**desired, "evidence": {"quote": "Compare using RMSE.", "url": pin}}],
+                "conditions_to_check": ["需要样本点云"],
+            }],
+            "pipeline": {"discovery": {"candidates": 1, "searched": []},
+                         "assessment": {"counts": {"eligible": 1}}},
+        }
+
+    def provider(request):
+        messages = json.loads(request.content)["messages"]
+        system_text = "\n".join(message["content"] for message in messages if message["role"] == "system")
+        assert pin in system_text and desired["label"] in system_text
+        assert "Compare using RMSE." not in system_text
+        return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                              content=frames(content="请提供样本以核对误差。").encode())
+
+    monkeypatch.setattr(pt, "recommend", recommend)
+    client.app.state.manager.model_transport = httpx.MockTransport(provider)
+    path = "/api/v1/skills/recommendations"
+    result = client.post(path, json={"task": task, "focus": [desired["id"]]}).json()
+    assert result["requirements"] == [{**desired, "covered": True}]
+    ref = result["recommendations"][0]["reference"]
+    assert seen == [(task, (desired["id"],))]
+    assert client.put("/api/v1/settings", json={"model_api_key": "synthetic-fixture-model-key"}).status_code == 200
+    response = client.post("/api/v1/runs", json={
+        "task": task + "\n\n" + ref, "max_calls": 1, "request_key": "pt-selected-source-proof",
+    })
+    assert response.status_code == 200
+    run = wait_run(client, response.json()["id"])
+    assert run["status"] == "completed", run
+    events = client.get(f"/api/v1/runs/{run['id']}/activity").json()
+    proof, = [item["data"]["references"][0] for item in events if item["kind"] == "pt.references"]
+    assert proof["basis"] == "source_lines"
+    assert proof["matches"] == [{"label": desired["label"], "url": pin}]
+    assert seen == [(task, (desired["id"],))]
 
 
 @pytest.mark.parametrize("found,counts,provider_outcome,expected,reviewed", [

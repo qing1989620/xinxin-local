@@ -11,7 +11,14 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { api, ApiError } from "../api";
 
 export type SkillReference = {
@@ -37,11 +44,15 @@ const searchMessages = {
   busy: "Skill 查找正在处理其他请求，请稍后再试。",
   withheld: "提示词里检测到凭据。移除凭据后即可联网查找。",
   needs_detail: "写出要处理的内容和想得到的结果，再查找 Skill。",
+  invalid_focus: "任务要求已变化，请重新查找全部 Skill。",
 };
+
+type Requirement = { id: string; label: string; covered: boolean };
 
 type SearchResult = {
   state: "ready" | Exclude<keyof typeof searchMessages, "pending">;
   recommendations: Recommendation[];
+  requirements?: Requirement[];
   search?: {
     deepseek: string;
   };
@@ -49,6 +60,7 @@ type SearchResult = {
 type SearchState = {
   task: string;
   result: SearchResult | { state: "pending"; recommendations: [] };
+  previous?: SearchResult;
 };
 
 function searchDescription(result: SearchState["result"]) {
@@ -64,18 +76,68 @@ function searchDescription(result: SearchState["result"]) {
 
 const recommendationTitle = "推荐 Skill";
 
+function TaskCoverage({
+  requirements = [],
+  onFocus,
+  onBack,
+}: {
+  requirements?: Requirement[];
+  onFocus: (focus: string[]) => void;
+  onBack?: () => void;
+}) {
+  if (!requirements.length && !onBack) return null;
+  const gaps = requirements.filter((item) => !item.covered);
+  return (
+    <div className="composer-skill-coverage">
+      {requirements.length > 0 && (
+        <details>
+          <summary>
+            {onBack ? "补查依据" : "任务依据"}{" "}
+            {requirements.length - gaps.length}/{requirements.length}
+          </summary>
+          <ul>
+            {requirements.map((item) => (
+              <li key={item.id}>
+                {item.label} · {item.covered ? "文档支持" : "待核实"}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {onBack ? (
+        <button className="composer-skill-chip" type="button" onClick={onBack}>
+          返回原推荐
+        </button>
+      ) : (
+        gaps.length > 0 &&
+        gaps.length < requirements.length && (
+          <button
+            className="composer-skill-chip"
+            type="button"
+            onClick={() => onFocus(gaps.map((item) => item.id))}
+          >
+            补查 {gaps.length} 项待核实能力
+          </button>
+        )
+      )}
+    </div>
+  );
+}
+
 function RecommendedSkills({
   id,
   skills,
   selectedIds,
   onReference,
   onClose,
+  coverage,
 }: {
   id: string;
   skills: Recommendation[];
   selectedIds: string[];
   onReference: (skill: SkillReference) => void;
   onClose: () => void;
+  coverage?: ReactNode;
 }) {
   const panel = useRef<HTMLElement>(null);
   const track = useRef<HTMLUListElement>(null);
@@ -216,6 +278,7 @@ function RecommendedSkills({
           </button>
         </div>
       </div>
+      {coverage}
       <ul
         id={trackId}
         ref={track}
@@ -372,26 +435,33 @@ export default function ComposerSkills({
     return () => request.current?.abort();
   }, [task, disabled]);
 
-  async function find() {
+  async function find(focus: string[] = []) {
     if (disabled || pending || !task) return;
+    const previous =
+      focus.length && current?.state === "ready" ? current : undefined;
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
-    setSearch({ task, result: { state: "pending", recommendations: [] } });
+    setSearch({
+      task,
+      result: { state: "pending", recommendations: [] },
+      previous,
+    });
     try {
       const result = await api<SearchResult>("/skills/recommendations", {
         method: "POST",
-        body: JSON.stringify({ task }),
+        body: JSON.stringify(focus.length ? { task, focus } : { task }),
         signal: controller.signal,
         timeoutMs: 55000,
       });
-      if (!controller.signal.aborted) setSearch({ task, result });
+      if (!controller.signal.aborted) setSearch({ task, result, previous });
     } catch (error) {
       if (!controller.signal.aborted) {
         const unsupported =
           error instanceof ApiError && [404, 405].includes(error.status);
         setSearch({
           task,
+          previous,
           result: {
             state: unsupported ? "unsupported" : "unavailable",
             recommendations: [],
@@ -408,6 +478,17 @@ export default function ComposerSkills({
     setSearch(null);
     findButton.current?.focus();
   }
+
+  const previous = search?.previous;
+  const coverage = current && current.state !== "pending" && (
+    <TaskCoverage
+      requirements={current.requirements}
+      onFocus={(focus) => void find(focus)}
+      onBack={
+        previous ? () => setSearch({ task, result: previous }) : undefined
+      }
+    />
+  );
 
   return (
     <div className="composer-skills">
@@ -473,6 +554,7 @@ export default function ComposerSkills({
           selectedIds={selectedIds}
           onReference={onReference}
           onClose={close}
+          coverage={coverage}
         />
       ) : (
         current && (
@@ -509,6 +591,7 @@ export default function ComposerSkills({
                 <X size={15} aria-hidden="true" />
               </button>
             </div>
+            {coverage}
           </section>
         )
       )}

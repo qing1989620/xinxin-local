@@ -97,7 +97,7 @@ def _deepseek_key(model_config):
     return None
 
 
-def _recommend(task, known_credentials, deepseek_key):
+def _recommend(task, known_credentials, deepseek_key, focus=()):
     # Lazy import keeps the ordinary composer usable when PT cannot start.
     from skill_discriminator import pt
     from skill_discriminator.inspection import redact
@@ -117,9 +117,12 @@ def _recommend(task, known_credentials, deepseek_key):
         report = pt.recommend(
             task, {}, limit=RESULT_LIMIT, search_online=True, use_model=bool(deepseek_key),
             deepseek_api_key=deepseek_key,
+            **({"focus": focus} if focus else {}),
         )
     except pt.TaskDescriptionRequired:
         return {"state": "needs_detail", "recommendations": []}
+    except pt.UnknownRequirementFocus:
+        return {"state": "invalid_focus", "recommendations": []}
 
     recommendations = []
     seen = set()
@@ -129,7 +132,7 @@ def _recommend(task, known_credentials, deepseek_key):
         if ref is None or url in seen:
             continue
         reasons = []
-        for match in row["matches"][:3]:
+        for match in row["matches"]:
             evidence = match["evidence"]
             link = evidence["url"]
             # A clickable citation must stay on the same pinned document.
@@ -138,6 +141,7 @@ def _recommend(task, known_credentials, deepseek_key):
                     "label": match["label"],
                     "quote": " ".join(evidence["quote"].split())[:260],
                     "url": link,
+                    **({"requirement_id": match["id"]} if match.get("id") else {}),
                 })
         if reasons:
             conditions = [
@@ -177,7 +181,17 @@ def _recommend(task, known_credentials, deepseek_key):
         state = "discovery_unavailable"
     else:
         state = "empty"
-    return {"state": state, "recommendations": recommendations, "search": search}
+    response = {"state": state, "recommendations": recommendations, "search": search}
+    if report.get("requirements"):
+        covered = {
+            reason["requirement_id"] for item in recommendations for reason in item["reasons"]
+            if "requirement_id" in reason
+        }
+        response["requirements"] = [
+            {"id": item["id"], "label": item["label"], "covered": item["id"] in covered}
+            for item in report["requirements"]
+        ]
+    return response
 
 
 class SkillRecommendations:
@@ -187,28 +201,56 @@ class SkillRecommendations:
         self.pending = {}
         self.cached = OrderedDict()
 
-    async def find(self, task):
+    async def find(self, task, focus=()):
         deepseek_key = await asyncio.to_thread(_deepseek_key, self.model_config)
-        digest = hashlib.sha256(f"{deepseek_key or ''}\0{task}".encode()).digest()
+        subject = hashlib.sha256(task.encode()).digest()
+        digest = hashlib.sha256(f"{deepseek_key or ''}\0{','.join(focus)}\0{task}".encode()).digest()
         cached = self.cached.get(digest)
-        if cached and cached[0] > time.monotonic():
+        if cached and cached[0] > time.monotonic() and (
+            not deepseek_key or cached[2]["search"]["deepseek"] == "searched"
+        ):
             self.cached.move_to_end(digest)
-            return cached[1]
+            return cached[2]
         if digest not in self.pending:
             if len(self.pending) >= MAX_CONCURRENT:
                 return {"state": "busy", "recommendations": []}
-            self.pending[digest] = asyncio.create_task(self._find(digest, task, deepseek_key))
+            self.pending[digest] = asyncio.create_task(self._find(digest, subject, task, deepseek_key, focus))
         return await asyncio.shield(self.pending[digest])
 
-    async def _find(self, digest, task, deepseek_key):
+    def selected_evidence(self, task):
+        selected = dict((match[2], match[1]) for match in _REFERENCE_LINE.finditer(task))
+        if not selected:
+            return []
+        subject = hashlib.sha256(_REFERENCE_LINE.sub("", task).strip().encode()).digest()
+        current = time.monotonic()
+        rows = {}
+        for expires, bound_task, report in self.cached.values():
+            if expires <= current or subject != bound_task:
+                continue
+            for item in report["recommendations"]:
+                rows[item["url"]] = item
+        references = []
+        for url in list(selected)[:RESULT_LIMIT]:
+            item = rows.get(url)
+            references.append({
+                "name": item["name"] if item else selected[url],
+                "url": url,
+                "basis": "source_lines" if item else "reference_only",
+                "matches": [
+                    {"label": reason["label"], "url": reason["url"]}
+                    for reason in item["reasons"][:4]
+                ] if item else [],
+                "conditions": item["conditions"] if item else [],
+            })
+        return references
+
+    async def _find(self, digest, subject, task, deepseek_key, focus):
         try:
             result = await asyncio.to_thread(
-                _recommend, task, self.known_credentials, deepseek_key,
+                _recommend, task, self.known_credentials, deepseek_key, focus,
             )
-            if result["state"] == "ready" and (
-                not deepseek_key or result["search"]["deepseek"] == "searched"
-            ):
-                self.cached[digest] = (time.monotonic() + CACHE_SECONDS, result)
+            if result["state"] == "ready":
+                self.cached[digest] = (time.monotonic() + CACHE_SECONDS, subject, result)
                 self.cached.move_to_end(digest)
                 if len(self.cached) > CACHE_SIZE:
                     self.cached.popitem(last=False)

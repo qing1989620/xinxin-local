@@ -461,6 +461,30 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+.composer-skill-coverage {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.composer-skill-coverage summary {
+  padding: 7px 2px;
+  cursor: pointer;
+}
+.composer-skill-coverage ul {
+  margin: 0 0 5px;
+  padding-left: 17px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.composer-skill-coverage .composer-skill-chip {
+  min-height: 29px;
+  color: var(--accent);
+  font-size: 11px;
+}
 .composer-skill-search-message {
   display: flex;
   align-items: center;

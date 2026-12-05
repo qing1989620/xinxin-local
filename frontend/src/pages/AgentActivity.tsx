@@ -48,6 +48,8 @@ export function activityEvents(events: EventItem[]) {
       "context.compacted",
       "context.checkpoint_restored",
       "context.restored",
+      "pt.workflow",
+      "pt.references",
     ].includes(event.kind);
   });
 }
@@ -86,9 +88,11 @@ export default function AgentActivity({
         </p>
       )}
       {!visible.length && (
-        <p className="muted">{["queued", "running", "cancelling"].includes(run.status)
-          ? "正在读取上下文，等待第一条执行进度。"
-          : "本轮执行已结束，结果和可用记录会保留在此对话。"}</p>
+        <p className="muted">
+          {["queued", "running", "cancelling"].includes(run.status)
+            ? "正在读取上下文，等待第一条执行进度。"
+            : "本轮执行已结束，结果和可用记录会保留在此对话。"}
+        </p>
       )}
       <ol>
         {visible.map((event) => (
@@ -96,8 +100,41 @@ export default function AgentActivity({
             key={event.seq}
             className={`activity-${event.kind.replaceAll(".", "-")}`}
           >
-            {event.kind === "progress.note" ||
-            event.kind === "progress.wait" ? (
+            {event.kind === "pt.workflow" ? (
+              <p className="activity-context">
+                {event.data.workflow?.title} ·{" "}
+                {event.data.state === "verified"
+                  ? "已完成本机校验"
+                  : "需要补充有效输入"}
+              </p>
+            ) : event.kind === "pt.references" ? (
+              <div className="activity-context">
+                <strong>本轮参考的公开 Skill</strong>
+                <ul>
+                  {(event.data.references || []).map(
+                    (reference: {
+                      url: string;
+                      name: string;
+                      basis: string;
+                    }) => (
+                      <li key={reference.url}>
+                        <a
+                          href={reference.url}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {reference.name}
+                        </a>
+                        {reference.basis === "source_lines"
+                          ? " · 附来源核查"
+                          : " · 固定版本链接"}
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </div>
+            ) : event.kind === "progress.note" ||
+              event.kind === "progress.wait" ? (
               <div
                 className={`activity-narration ${event.kind === "progress.wait" ? "activity-waiting" : ""}`}
               >
