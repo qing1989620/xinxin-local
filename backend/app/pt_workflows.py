@@ -4,6 +4,8 @@ import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .skill_recommendations import contains_credentials
+
 
 @dataclass(frozen=True)
 class LocalWorkflowResult:
@@ -12,13 +14,16 @@ class LocalWorkflowResult:
     files: list[dict] = field(default_factory=list)
 
 
-def prepare_workflow(task, attachments, manager, *, server_id=None, allow_memory=False):
+def prepare_workflow(task, attachments, manager, *, permission, conversation_id=None, server_id=None, allow_memory=False):
     try:
         from skill_discriminator.pt_workflows import (
             MAX_INPUT_BYTES, MERMAID, WORKFLOWS, plan_task, run_workflow,
         )
     except ImportError:
         return None, None
+
+    if contains_credentials(task, manager.secret_forms):
+        raise ValueError("提示词里检测到凭据。请移除凭据后重新发送。")
 
     attachment = attachments[0] if len(attachments) == 1 else None
     kind = Path(attachment["name"]).suffix.lower() if attachment else None
@@ -30,6 +35,10 @@ def prepare_workflow(task, attachments, manager, *, server_id=None, allow_memory
         return None, None
     if decision["route"] == "check_requirements":
         return decision, None
+    if decision["route"] == "needs_input" and not attachments and conversation_id:
+        # A previous conversation turn may already contain the required input.
+        if manager.store.one("SELECT 1 FROM messages WHERE conversation_id=? LIMIT 1", (conversation_id,)):
+            return {**decision, "route": "check_requirements"}, None
     if decision["route"] == "local_workflow" and attachment and attachment["size"] > MAX_INPUT_BYTES:
         decision.update(route="needs_input", reason="请添加一份 1 MiB 以内的文件。")
 
@@ -57,10 +66,10 @@ def prepare_workflow(task, attachments, manager, *, server_id=None, allow_memory
         if cancelled.is_set():
             raise asyncio.CancelledError()
         files = []
-        if result.artifact:
+        if result.artifact and permission in {"workspace", "full"}:
             name, content = result.artifact
             source = content.decode()
-            if manager.redact(source, known_forms=manager.secret_forms()) == source:
+            if manager.redact(source) == source:
                 files.append(manager.library.save(name, content, "text/plain", run_id=ident, extract=False))
         return LocalWorkflowResult(
             result.markdown, {**receipt, "state": "verified", "checks": result.checks}, files,

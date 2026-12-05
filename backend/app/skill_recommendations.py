@@ -23,6 +23,12 @@ _SKILL_URL = re.compile(
     re.ASCII,
 )
 _REFERENCE_PREFIX = "参考公开 Skill：["
+_LOCAL_PREFIX = "本轮请用 load_skill 读取「"
+_LOCAL_SUFFIX = "」，参考其中与任务有关的方法。"
+_LOCAL_REFERENCE_LINE = re.compile(
+    "^" + re.escape(_LOCAL_PREFIX) + r"[^」\r\n]{1,240}" + re.escape(_LOCAL_SUFFIX) + r"\r?$",
+    re.MULTILINE,
+)
 _OUTBOUND_CREDENTIAL = re.compile(
     r"\b(?:Bearer\s+[-\w.~+/=]{16,}|gh[orsu]_[a-z0-9]{30,})",
     re.ASCII | re.IGNORECASE,
@@ -72,7 +78,7 @@ def recently_used(store, router):
                 "id": ident,
                 "name": names[ident],
                 "kind": "local",
-                "reference": f"本轮请用 load_skill 读取「{ident}」，参考其中与任务有关的方法。",
+                "reference": f"{_LOCAL_PREFIX}{ident}{_LOCAL_SUFFIX}",
             })
         elif row["task"]:
             for match in reversed(list(_REFERENCE_LINE.finditer(row["task"]))):
@@ -97,21 +103,24 @@ def _deepseek_key(model_config):
     return None
 
 
+def contains_credentials(task, known_credentials, deepseek_key=None):
+    from skill_discriminator.inspection import redact
+    github_token = os.environ.get("PAN_BIE_QI_GITHUB_TOKEN")
+    return (
+        redact(task) != task
+        or bool(_OUTBOUND_CREDENTIAL.search(task))
+        or any(credential_fields(task))
+        or any(secret and secret in task for secret in (github_token, deepseek_key))
+        or any(secret and secret in task for secret in known_credentials())
+    )
+
+
 def _recommend(task, known_credentials, deepseek_key, focus=()):
     # Lazy import keeps the ordinary composer usable when PT cannot start.
     from skill_discriminator import pt
-    from skill_discriminator.inspection import redact
     from skill_discriminator.pt_discovery import DEEPSEEK_WEB
 
-    github_token = os.environ.get("PAN_BIE_QI_GITHUB_TOKEN")
-    if (
-        redact(task) != task
-        or _OUTBOUND_CREDENTIAL.search(task)
-        or any(credential_fields(task))
-        or (github_token and github_token in task)
-        or (deepseek_key and deepseek_key in task)
-        or any(secret in task for secret in known_credentials())
-    ):
+    if contains_credentials(task, known_credentials, deepseek_key):
         return {"state": "withheld", "recommendations": []}
     try:
         report = pt.recommend(
@@ -218,10 +227,11 @@ class SkillRecommendations:
         return await asyncio.shield(self.pending[digest])
 
     def selected_evidence(self, task):
-        selected = dict((match[2], match[1]) for match in _REFERENCE_LINE.finditer(task))
+        selected = {match[2]: match[1] for match in _REFERENCE_LINE.finditer(task)}
         if not selected:
             return []
-        subject = hashlib.sha256(_REFERENCE_LINE.sub("", task).strip().encode()).digest()
+        original_task = _LOCAL_REFERENCE_LINE.sub("", _REFERENCE_LINE.sub("", task)).strip()
+        subject = hashlib.sha256(original_task.encode()).digest()
         current = time.monotonic()
         rows = {}
         for expires, bound_task, report in self.cached.values():

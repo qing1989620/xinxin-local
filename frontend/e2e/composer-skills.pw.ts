@@ -282,6 +282,11 @@ test("补查保留原任务，只发送缺项 ID 并能返回原推荐", async (
     { id: "point_cloud_error", label: "评估点云配准误差", covered: false },
   ];
   const seen: unknown[] = [];
+  let pause = false;
+  let resume!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
   await page.route("**/api/v1/skills/recommendations", async (route) => {
     const payload = route.request().postDataJSON();
     seen.push(payload);
@@ -294,40 +299,47 @@ test("补查保留原任务，只发送缺项 ID 并能返回原推荐", async (
       "/SKILL.md";
     const requirement = original[focused ? 1 : 0];
     const name = focused ? "PLY Reader" : "Point Cloud Registration";
-    await route.fulfill({
-      json: {
-        state: "ready",
-        requirements: focused
-          ? [{ ...original[1], covered: true }, original[2]]
-          : original,
-        recommendations: [
-          {
-            id: url,
-            name,
-            kind: "public",
-            reference: "参考公开 Skill：[" + name + "](" + url + ")",
-            url,
-            reasons: [
-              {
-                label: requirement.label,
-                quote: requirement.label,
-                url: url + "#L3",
-              },
-            ],
-            conditions: [],
-          },
-        ],
-      },
-    });
+    if (pause) await paused;
+    await route
+      .fulfill({
+        json: {
+          state: "ready",
+          requirements: focused
+            ? [{ ...original[1], covered: true }, original[2]]
+            : original,
+          recommendations: [
+            {
+              id: url,
+              name,
+              kind: "public",
+              reference: "参考公开 Skill：[" + name + "](" + url + ")",
+              url,
+              reasons: [
+                {
+                  label: requirement.label,
+                  quote: requirement.label,
+                  url: url + "#L3",
+                },
+              ],
+              conditions: [],
+            },
+          ],
+        },
+      })
+      .catch((error) => {
+        if (!pause) throw error;
+      });
   });
   const draft = await openAgent(page, request);
   await draft.fill(task);
   await page.getByRole("button", { name: "寻找 Skill" }).click();
   const results = page.getByRole("region", { name: "Skill 查找结果" });
-  await expect(results.getByText("任务依据 1/3")).toBeVisible();
-  await results.getByText("任务依据 1/3").click();
+  await expect(results.getByText("文档覆盖 1/3")).toBeVisible();
+  await results.getByText("文档覆盖 1/3").click();
   await expect(results.getByText("读取 PLY 点云 · 待核实")).toBeVisible();
   await results.getByRole("button", { name: "补查 2 项待核实能力" }).click();
+  const find = page.getByRole("button", { name: "寻找 Skill" });
+  await expect(find).toBeFocused();
   await expect(results.getByRole("link", { name: "PLY Reader" })).toBeVisible();
   await expect(results.getByText("补查依据 1/2")).toBeVisible();
   expect(seen).toEqual([
@@ -335,11 +347,24 @@ test("补查保留原任务，只发送缺项 ID 并能返回原推荐", async (
     { task, focus: ["point_cloud_ply", "point_cloud_error"] },
   ]);
   await results.getByRole("button", { name: "返回原推荐" }).click();
+  await expect(find).toBeFocused();
   await expect(
     results.getByRole("link", { name: "Point Cloud Registration" }),
   ).toBeVisible();
   await expect(draft).toHaveValue(task);
   expect(seen).toHaveLength(2);
+  try {
+    pause = true;
+    await results.getByRole("button", { name: "补查 2 项待核实能力" }).click();
+    await expect.poll(() => seen.length).toBe(3);
+    await results.getByRole("button", { name: "停止等待 Skill 查找" }).click();
+    await expect(
+      results.getByRole("link", { name: "Point Cloud Registration" }),
+    ).toBeVisible();
+    await expect(find).toBeFocused();
+  } finally {
+    resume();
+  }
 });
 
 test("直接发送时可走本机流程并看到验收回执", async ({ page, request }) => {

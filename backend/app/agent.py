@@ -356,9 +356,10 @@ class TaskManager:
         if resume_of:
             self.store.event(ident, "context.continued", {"from_run_id": resume_of, "fresh_budget": True, "max_calls": max_calls, "max_seconds": max_seconds})
         if pt_plan:
-            self.store.event(ident, "pt.route", pt_plan)
+            plan_record = self.redact(encode(pt_plan))
+            self.store.event(ident, "pt.route", json.loads(plan_record))
         if pt_references:
-            reference_record = self.redact(encode({"references": pt_references}), known_forms=self.secret_forms())
+            reference_record = self.redact(encode({"references": pt_references}))
             self.store.event(ident, "pt.references", json.loads(reference_record))
         flag = threading.Event()
         self.cancellations[ident] = flag
@@ -912,7 +913,7 @@ class TaskManager:
                         ambient=ambient,
                     )
                     for fact in self.store.events(ident, 0):
-                        if fact["kind"] == "pt.route" and fact["data"]["route"] == "check_requirements":
+                        if fact["kind"] == "pt.route" and fact["data"].get("route") == "check_requirements":
                             prompt += (
                                 "\n\nPT 已识别本轮任务的能力要求。开始前核对现有工具、输入和权限。"
                                 "只把实际检查过的能力和产物作为完成证据。"

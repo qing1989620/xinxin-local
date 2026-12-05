@@ -91,8 +91,8 @@ function TaskCoverage({
     <div className="composer-skill-coverage">
       {requirements.length > 0 && (
         <details>
-          <summary>
-            {onBack ? "补查依据" : "任务依据"}{" "}
+          <summary title="针对 PT 已识别的能力">
+            {onBack ? "补查依据" : "文档覆盖"}{" "}
             {requirements.length - gaps.length}/{requirements.length}
           </summary>
           <ul>
@@ -439,6 +439,7 @@ export default function ComposerSkills({
     if (disabled || pending || !task) return;
     const previous =
       focus.length && current?.state === "ready" ? current : undefined;
+    if (previous) findButton.current?.focus();
     const controller = new AbortController();
     request.current?.abort();
     request.current = controller;
@@ -475,7 +476,9 @@ export default function ComposerSkills({
 
   function close() {
     request.current?.abort();
-    setSearch(null);
+    setSearch(
+      pending && search?.previous ? { task, result: search.previous } : null,
+    );
     findButton.current?.focus();
   }
 
@@ -485,7 +488,12 @@ export default function ComposerSkills({
       requirements={current.requirements}
       onFocus={(focus) => void find(focus)}
       onBack={
-        previous ? () => setSearch({ task, result: previous }) : undefined
+        previous
+          ? () => {
+              setSearch({ task, result: previous });
+              findButton.current?.focus();
+            }
+          : undefined
       }
     />
   );

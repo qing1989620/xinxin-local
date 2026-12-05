@@ -232,7 +232,7 @@ class RunInput(ExecutionInput):
 
 class SkillRecommendationInput(Input):
     task: str = Field(min_length=1, max_length=12000)
-    focus: list[Annotated[str, Field(pattern=r"^[a-z0-9_]{1,80}$")]] = Field(default_factory=list, max_length=16)
+    focus: list[Annotated[str, Field(pattern=r"^[a-z0-9_.+-]{1,80}$")]] = Field(default_factory=list, max_length=16)
 
 
 class ContinueInput(ExecutionInput):
@@ -919,7 +919,8 @@ def create_app(config=None):
             if "max_seconds" not in body.model_fields_set:
                 seconds = existing["max_seconds"]
         pt_plan, operation = prepare_workflow(
-            body.task, attachments, manager, server_id=body.server_id, allow_memory=body.allow_memory,
+            body.task, attachments, manager, permission=body.permission, conversation_id=body.conversation_id,
+            server_id=body.server_id, allow_memory=body.allow_memory,
         )
         return await manager.submit(
             task,

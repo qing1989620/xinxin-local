@@ -171,8 +171,11 @@ def test_focused_search_keeps_original_task_and_delivers_checked_source(client, 
     ref = result["recommendations"][0]["reference"]
     assert seen == [(task, (desired["id"],))]
     assert client.put("/api/v1/settings", json={"model_api_key": "synthetic-fixture-model-key"}).status_code == 200
+    local_ref = "本轮请用 load_skill 读取「coding-workspace」，参考其中与任务有关的方法。"
     response = client.post("/api/v1/runs", json={
-        "task": task + "\n\n" + ref, "max_calls": 1, "request_key": "pt-selected-source-proof",
+        "task": "\n\n".join((task, local_ref, ref)),
+        "max_calls": 1,
+        "request_key": "pt-selected-source-proof",
     })
     assert response.status_code == 200
     run = wait_run(client, response.json()["id"])
@@ -182,6 +185,17 @@ def test_focused_search_keeps_original_task_and_delivers_checked_source(client, 
     assert proof["basis"] == "source_lines"
     assert proof["matches"] == [{"label": desired["label"], "url": pin}]
     assert seen == [(task, (desired["id"],))]
+
+
+def test_focus_accepts_capability_id_for_a_tool_with_hyphen(client, monkeypatch):
+    monkeypatch.setattr(pt, "discover", lambda *_args, **_kwargs: ([], {"candidates": 0, "searched": []}))
+    quote = chr(96)
+    response = client.post("/api/v1/skills/recommendations", json={
+        "task": f"Use {quote}jq{quote} and use {quote}rg-cli{quote} to organize these lines",
+        "focus": ["tool_rg-cli"],
+    })
+    assert response.status_code == 200
+    assert response.json()["requirements"] == [{"id": "tool_rg-cli", "label": "使用 rg-cli", "covered": False}]
 
 
 @pytest.mark.parametrize("found,counts,provider_outcome,expected,reviewed", [
