@@ -1,15 +1,59 @@
+import hashlib
 import json
 
 import httpx
 import pytest
 from skill_discriminator import pt
-from skill_discriminator.pt_discovery import DEEPSEEK_WEB
+from skill_discriminator.pt_discovery import DEEPSEEK_WEB, Candidate
 
 from app.store import now
 from test_platform import client, frames, wait_run
 
 
 SOURCE = "https://github.com/example/diagrams/blob/" + "a" * 40 + "/skill/SKILL.md"
+
+
+def test_composer_only_shows_skills_with_scoped_operation_and_output_evidence(client, monkeypatch):
+    revision = "b" * 40
+    sources = {}
+    candidates = []
+    for name, body in {
+        "separate": "## Scatter\nCreate scatter plots. Save as PNG.\n## Bar\nExport bar charts as SVG.",
+        "supported": "## Scatter\nCreate scatter plots.\nSave the result as SVG.",
+    }.items():
+        repo = f"example/{name}"
+        url = f"https://github.com/{repo}/blob/{revision}/SKILL.md"
+        raw = f"---\nname: {name}\ndescription: Matplotlib chart guidance.\nlicense: MIT\n---\n\n{body}\n"
+        candidates.append(Candidate(url, repo, name, "fixture", None))
+        sources[url] = {
+            "state": "imported",
+            "package": {
+                "identity": name, "files": {"SKILL.md": raw}, "inventory": ["SKILL.md"], "inventory_complete": True,
+            },
+            "source": {
+                "canonical_url": url, "repository": repo, "commit": revision, "skill_path": "SKILL.md",
+                "package_root": "",
+                "file_hashes": {"SKILL.md": {"raw_bytes_sha256": hashlib.sha256(raw.encode()).hexdigest()}},
+            },
+        }
+
+    monkeypatch.setattr(pt, "discover", lambda *_args, **_kwargs: (
+        candidates, {"candidates": len(candidates), "searched": []},
+    ))
+    monkeypatch.setattr(pt.source_import, "import_link", lambda url, **_kwargs: sources[url])
+    monkeypatch.delenv("PAN_BIE_QI_E5_DIR", raising=False)
+    response = client.post("/api/v1/skills/recommendations", json={
+        "task": "Create a Matplotlib scatter plot and export it as SVG.",
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert [item["name"] for item in data["recommendations"]] == ["supported"]
+    [choice] = data["recommendations"]
+    [proof] = choice["reasons"]
+    assert proof["requirement_id"] == "matplotlib_scatter"
+    assert proof["url"] == f"https://github.com/example/supported/blob/{revision}/SKILL.md#L8"
+    [requirement] = data["requirements"]
+    assert requirement["covered"] is True
 
 
 def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monkeypatch):
