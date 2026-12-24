@@ -1,6 +1,6 @@
-# Agent 输入框中的 PT Skill 推荐
+# Agent 输入框中的 SCOPE 技能推荐
 
-PT 初次接入已验收并发布到 `main`，集成前的比较基线为 `dd4fc69f0133c54ee09e55ac1574a05105f836c5`。五条推荐和卡片动效在 `develop` 上验收。[PT 源码](https://github.com/qing1989620/pan-bie-qi) · [PT 中文论文与 Xinxin 实测](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/pt-framework-paper.pdf)
+PT 初次接入已验收并发布到 `main`，集成前的比较基线为 `dd4fc69f0133c54ee09e55ac1574a05105f836c5`。五条推荐和卡片动效在 `develop` 上验收。[PT 源码](https://github.com/qing1989620/pan-bie-qi) · [SCOPE 中文论文与 Agent 实测](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/SCOPE-paper.pdf)
 
 - 用户写好提示词后，可以选择「寻找 Skill」或使用现有发送按钮。点击查找调用独立项目 `pan-bie-qi` 固定版本的检索、判别和推荐流程。本版返回最多五条有证据的公开 Skill，实际数量以核查结果为准。
 - 推荐区显示结果总数，可点击左右箭头或横滑。每张卡都有匹配用途、GitHub 来源、证据入口和选用按钮。选用多条后，发送会带上各条固定提交的引用。系统的「减少动态效果」偏好会关闭入场、浮动和流光。
@@ -8,9 +8,25 @@ PT 初次接入已验收并发布到 `main`，集成前的比较基线为 `dd4fc
 - 输入框上方提供可横向滚动的半透明最近使用区。最近活动来自本机已提交任务和技能调用记录，支持再次加入提示词。
 - 查找的等待、无可信候选、网络故障和凭据保护各有可辨识的状态，普通发送仍可使用。输入框、权限、对话和运行状态沿用 Xinxin 的现有机制。
 
+## SCOPE 接入记录
+
+[两页技术说明与实测](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/SCOPE-brief.pdf) · [实验记录](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/results/pt-structure-replay.json)
+
+本次在 41808ad 的基础上将依赖锁定到 efb28d1。PT 是历史代码名。判别器增加同级粗体编号分支识别，避免跨流程拼接证据。没有合格推荐且部分来源未核查完成时，界面显示来源未核实，保留重试入口。已有本地技能网络和权限判断保持独立。
+
+在本机输入「用 Mermaid 画一张流程图：提交 → 测试 → 发布」。本次查找有 10 个候选，8 个完成核查，4 个不同仓库的同名技能进入列表。加入首项后以只读权限发送，返回三节点、两条连线的 Mermaid 源码。此前匿名 GitHub 读取受限，后端改用本机已授权的 GitHub API 会话后复测成功。模型联网和 GitHub 文件读取使用不同接口，接入 LLM API 并不能解除来源读取限额。该记录不衡量推荐相对直接发送的成功率。
+
+旧环境和新归档的包版本均为 1.9.3。如果启动时仍报告 pan-bie-qi 依赖不匹配，先停止该环境的后端，进入 backend 目录，在 PowerShell 中按锁定的 URL 和哈希更新单个依赖，再核查。
+
+~~~powershell
+$pin = Get-Content requirements.lock | Where-Object { $_ -match '^pan-bie-qi ' }
+.venv/Scripts/python.exe -m pip install --force-reinstall --no-deps $pin
+.venv/Scripts/python.exe scripts/local_runtime.py check-dependencies
+~~~
+
 ## 试用
 
-在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。依赖锁文件绑定 PT 1.9.3 的公开源码提交与归档哈希。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。[固定 PT 源码](https://github.com/qing1989620/pan-bie-qi/tree/2af584d0bef8fca0e0b93694bc9d9bafd89139fd)
+在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。依赖锁文件绑定 PT 1.9.3 的公开源码提交与归档哈希。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。[固定 PT 源码](https://github.com/qing1989620/pan-bie-qi/tree/efb28d1b0d3d7a34f0b3b358d350f3820714c204)
 
 ### 本机流程和补查
 

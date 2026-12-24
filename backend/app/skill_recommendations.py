@@ -184,7 +184,7 @@ def _recommend(task, known_credentials, deepseek_key, focus=()):
     }
     if recommendations:
         state = "ready"
-    elif found and found == incomplete:
+    elif found and incomplete:
         state = "sources_incomplete"
     elif not found and not any(item["state"] == "searched" for item in searched):
         state = "discovery_unavailable"

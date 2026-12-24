@@ -18,6 +18,7 @@ def test_composer_only_shows_skills_with_scoped_operation_and_output_evidence(cl
     sources = {}
     candidates = []
     for name, body in {
+        "numbered": "**Workflow A**\nCreate scatter plots.\nCheck the input.\n\n**Workflow B**\nSave the result as SVG.",
         "separate": "## Scatter\nCreate scatter plots. Save as PNG.\n## Bar\nExport bar charts as SVG.",
         "supported": "## Scatter\nCreate scatter plots.\nSave the result as SVG.",
     }.items():
@@ -248,7 +249,7 @@ def test_focus_accepts_capability_id_for_a_tool_with_hyphen(client, monkeypatch)
     (2, {"source_unavailable": 1, "package_review_unavailable": 1},
      "searched", "sources_incomplete", 0),
     (2, {"source_unavailable": 1, "insufficient_task_evidence": 1},
-     "searched", "empty", 1),
+     "searched", "sources_incomplete", 1),
 ])
 def test_search_and_source_errors_stay_distinct(
     client, monkeypatch, found, counts, provider_outcome, expected, reviewed,
