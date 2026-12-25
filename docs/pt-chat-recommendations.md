@@ -8,6 +8,12 @@ PT 初次接入已验收并发布到 `main`，集成前的比较基线为 `dd4fc
 - 输入框上方提供可横向滚动的半透明最近使用区。最近活动来自本机已提交任务和技能调用记录，支持再次加入提示词。
 - 查找的等待、无可信候选、网络故障和凭据保护各有可辨识的状态，普通发送仍可使用。输入框、权限、对话和运行状态沿用 Xinxin 的现有机制。
 
+## 一键启动
+
+双击仓库根目录的 [Start-Xinxin.bat](../Start-Xinxin.bat)。等待后端、内置 SCOPE 和前端就绪后，浏览器打开 [Agent 页面](http://127.0.0.1:5190/agent)。仅本机监听，后端端口为 8029，前端端口为 5190。再次双击会复用健康的同版本服务。停止时在仓库根目录运行 `./Stop-Xinxin-Local.ps1 -AgentMode`。
+
+默认使用 backend/data。既有试用环境可用不纳入版本控制的 .runtime/scope-local.json 指定 data 和 runtime 两个相对路径。只有本机配置显式启用 useGitHubCli 时，才会尝试将已登录 GitHub CLI 的令牌临时传给后端，用于公开仓库核查。配置文件不保存密钥。首次安装所需的 Python、Node 和依赖与原启动脚本一致。
+
 ## 当前试用版 1.9.4
 
 [固定源码](https://github.com/qing1989620/pan-bie-qi/tree/2254af388acbb23e9384aa062b04889b5b7501cb) · [六项固定来源核查](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/results/scope-domain-smoke.json)

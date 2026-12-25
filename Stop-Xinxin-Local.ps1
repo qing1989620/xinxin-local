@@ -1,8 +1,14 @@
 ﻿# 停止 Xinxin本地版（只停止本启动器记录的后端、前端与局域网网关进程树，不动其它任何程序）
+param([switch]$AgentMode)
 $ErrorActionPreference='Stop'
 $manifestPath=Join-Path $PSScriptRoot '.runtime/processes.json'
+$agentProfile=Join-Path $PSScriptRoot '.runtime/scope-local.json'
+if($AgentMode -and (Test-Path -LiteralPath $agentProfile)){
+  $profileData=Get-Content -Raw -Encoding UTF8 -LiteralPath $agentProfile | ConvertFrom-Json
+  $manifestPath=Join-Path (Join-Path $PSScriptRoot $profileData.runtime) 'processes.json'
+}
 if(-not(Test-Path -LiteralPath $manifestPath)){Write-Host 'No locally managed Xinxin processes.';exit 0}
-$saved=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
+$saved=Get-Content -LiteralPath $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 foreach($entry in $saved.services){
   if($entry.role -notin @('frontend','backend','gateway')){continue}
   $instance=Get-Process -Id $entry.id -ErrorAction SilentlyContinue

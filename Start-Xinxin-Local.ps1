@@ -10,6 +10,7 @@
 #   ./Start-Xinxin-Local.ps1 -GatewayPort 8080 -BackendPort 8010 -FrontendPort 5180
 param(
   [switch]$NoBrowser,
+  [switch]$AgentMode,
   [switch]$NoGateway,
   [int]$GatewayPort = 8080,  # 局域网入口端口（手机用 http://<局域网IP>:<此端口>）
   [int]$BackendPort = 0,     # 0 = 读取 backend/.env 的 XINXIN_PORT
@@ -20,6 +21,22 @@ param(
 )
 $ErrorActionPreference='Stop'
 $projectPath=$PSScriptRoot
+$agentProfile=Join-Path $projectPath '.runtime/scope-local.json'
+$useGitHubCli=$false
+if($AgentMode){
+  $NoGateway=$true
+  $FrontendPort=5190
+  $BackendPort=8029
+  if(Test-Path -LiteralPath $agentProfile){
+    $profileData=Get-Content -Raw -Encoding UTF8 -LiteralPath $agentProfile | ConvertFrom-Json
+    $DataDirectory=Join-Path $projectPath $profileData.data
+    $RuntimeDirectory=Join-Path $projectPath $profileData.runtime
+    if(-not (Test-Path -LiteralPath (Join-Path $DataDirectory 'xinxin.sqlite3') -PathType Leaf)){
+      throw 'Agent profile database missing. Check .runtime/scope-local.json before starting.'
+    }
+    $useGitHubCli=($profileData.useGitHubCli -eq $true)
+  }
+}
 $backendPath=Join-Path $projectPath 'backend'
 $frontendPath=Join-Path $projectPath 'frontend'
 $frontendBuildPath=Join-Path $frontendPath 'dist'
@@ -213,15 +230,23 @@ try{
 }finally{Pop-Location}
 
 # 3. 启动后端（只绑回环；CORS 额外放行局域网入口，保证手机 app 直连时跨源通过）
+$oldToken=$env:PAN_BIE_QI_GITHUB_TOKEN
 $oldData=$env:XINXIN_DATA_DIR
 $oldCors=$env:XINXIN_CORS_ORIGINS
 try{
+  if($useGitHubCli -and -not $oldToken -and (Get-Command gh.exe -ErrorAction SilentlyContinue)){
+    try{
+      $credential=(& gh.exe auth token --hostname github.com 2>$null)
+      if($LASTEXITCODE -eq 0 -and $credential){$env:PAN_BIE_QI_GITHUB_TOKEN=$credential}
+    }catch{Write-Warning 'GitHub CLI unavailable. Using anonymous public repository access.'}
+    finally{$credential=$null}
+  }
   $env:XINXIN_DATA_DIR=$DataDirectory
   $origins=Get-EnvValue 'XINXIN_CORS_ORIGINS' 'http://localhost:5180,http://127.0.0.1:5180,http://localhost:8080,http://127.0.0.1:8080,capacitor://localhost'
   if($lanOrigin -and ($origins -split ',').Trim() -notcontains $lanOrigin){$origins="$origins,$lanOrigin"}
   $env:XINXIN_CORS_ORIGINS=$origins
   Start-XinxinService 'backend' $pythonPath @('-X','utf8','-m','uvicorn','app.main:app','--host','127.0.0.1','--port',"$BackendPort",'--workers','1','--no-access-log') $backendPath $BackendPort $backendReady $backendBuild
-}finally{$env:XINXIN_DATA_DIR=$oldData;$env:XINXIN_CORS_ORIGINS=$oldCors}
+}finally{$env:PAN_BIE_QI_GITHUB_TOKEN=$oldToken;$env:XINXIN_DATA_DIR=$oldData;$env:XINXIN_CORS_ORIGINS=$oldCors}
 
 # 4. 启动前端（只绑回环；preview 代理 /api、/health 到后端）
 $env:XINXIN_BACKEND_PORT="$BackendPort"
@@ -288,7 +313,7 @@ if($gatewayStarted -and $lanIp){
 }elseif($gatewayStarted){
   Write-Host "  手机/局域网:   http://<本机局域网IP>:$GatewayPort   （未能自动探测局域网 IP）"
 }
-Write-Host "  停止: ./Stop-Xinxin-Local.ps1"
+if($AgentMode){Write-Host "  停止: ./Stop-Xinxin-Local.ps1 -AgentMode"}else{Write-Host "  停止: ./Stop-Xinxin-Local.ps1"}
 
 # 防火墙自检：程序规则（放行 tools\caddy.exe）或端口规则任一存在即可。
 # 早期只看端口规则，会把 Setup-Lan-Access 创建的程序规则误判为“未放行”。
@@ -336,4 +361,9 @@ if($gatewayStarted){
     }
   }
 }
-if(-not $NoBrowser){Start-Process "http://127.0.0.1:$FrontendPort"}
+$launchUrl="http://127.0.0.1:$FrontendPort"
+if($AgentMode){
+  $launchUrl+='/agent'
+  Write-Host "Agent + SCOPE: $launchUrl"
+}
+if(-not $NoBrowser){Start-Process $launchUrl}
