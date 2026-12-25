@@ -18,13 +18,15 @@ def test_composer_only_shows_skills_with_scoped_operation_and_output_evidence(cl
     sources = {}
     candidates = []
     for name, body in {
+        "explorer": "Explore a dataset to inspect missing observations and distributions.",
+        "storage": "Archive data and copy spreadsheets.",
         "numbered": "**Workflow A**\nCreate scatter plots.\nCheck the input.\n\n**Workflow B**\nSave the result as SVG.",
         "separate": "## Scatter\nCreate scatter plots. Save as PNG.\n## Bar\nExport bar charts as SVG.",
         "supported": "## Scatter\nCreate scatter plots.\nSave the result as SVG.",
     }.items():
         repo = f"example/{name}"
         url = f"https://github.com/{repo}/blob/{revision}/SKILL.md"
-        raw = f"---\nname: {name}\ndescription: Matplotlib chart guidance.\nlicense: MIT\n---\n\n{body}\n"
+        raw = f"---\nname: {name}\ndescription: {('Data analysis guide.' if name == 'explorer' else 'Matplotlib chart guidance.')}\nlicense: MIT\n---\n\n{body}\n"
         candidates.append(Candidate(url, repo, name, "fixture", None))
         sources[url] = {
             "state": "imported",
@@ -55,6 +57,13 @@ def test_composer_only_shows_skills_with_scoped_operation_and_output_evidence(cl
     assert proof["url"] == f"https://github.com/example/supported/blob/{revision}/SKILL.md#L8"
     [requirement] = data["requirements"]
     assert requirement["covered"] is True
+
+    response = client.post("/api/v1/skills/recommendations", json={"task": "数据分析"})
+    assert response.status_code == 200
+    [explorer] = response.json()["recommendations"]
+    assert explorer["name"] == "explorer"
+    assert explorer["reasons"][0]["requirement_id"] == "data_analysis"
+    assert "github.com/example/explorer/blob/" in explorer["reasons"][0]["url"]
 
 
 def test_recommendation_uses_pt_when_requested_and_preserves_source(client, monkeypatch):

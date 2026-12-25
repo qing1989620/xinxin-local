@@ -8,7 +8,21 @@ PT 初次接入已验收并发布到 `main`，集成前的比较基线为 `dd4fc
 - 输入框上方提供可横向滚动的半透明最近使用区。最近活动来自本机已提交任务和技能调用记录，支持再次加入提示词。
 - 查找的等待、无可信候选、网络故障和凭据保护各有可辨识的状态，普通发送仍可使用。输入框、权限、对话和运行状态沿用 Xinxin 的现有机制。
 
-## SCOPE 接入记录
+## 当前试用版 1.9.4
+
+[固定源码](https://github.com/qing1989620/pan-bie-qi/tree/2254af388acbb23e9384aa062b04889b5b7501cb) · [六项固定来源核查](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/results/scope-domain-smoke.json)
+
+在输入框填写任务并点击「寻找 Skill」。本轮使用浏览器点击真实接口，选用首项，检查输入框仍保留原文。没有发送这三条演示任务，也没有执行公开脚本。
+
+| 输入 | 候选 | 已核查 | 推荐卡片 |
+|---|---:|---:|---:|
+| 数据分析 | 10 | 9 | 5 |
+| 数学建模 | 10 | 10 | 3 |
+| 用 pandas 清洗 CSV，统计缺失值和重复行 | 10 | 9 | 4 |
+
+短任务会先匹配中英文领域词，再核对版本、许可和逐项原文。第一行有三张同名卡片，数量不代表不同技能数。第三行前两项有五项说明依据，另两项只支持部分要求。检索依赖当前公开服务、可用配额与模型工具，结果随时间变化。
+
+## 历史接入记录
 
 [两页技术说明与实测](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/SCOPE-brief.pdf) · [实验记录](https://github.com/qing1989620/pan-bie-qi/blob/main/docs/results/pt-structure-replay.json)
 
@@ -16,7 +30,7 @@ PT 初次接入已验收并发布到 `main`，集成前的比较基线为 `dd4fc
 
 在本机输入「用 Mermaid 画一张流程图：提交 → 测试 → 发布」。本次查找有 10 个候选，8 个完成核查，4 个不同仓库的同名技能进入列表。加入首项后以只读权限发送，返回三节点、两条连线的 Mermaid 源码。此前匿名 GitHub 读取受限，后端改用本机已授权的 GitHub API 会话后复测成功。模型联网和 GitHub 文件读取使用不同接口，接入 LLM API 并不能解除来源读取限额。该记录不衡量推荐相对直接发送的成功率。
 
-旧环境和新归档的包版本均为 1.9.3。如果启动时仍报告 pan-bie-qi 依赖不匹配，先停止该环境的后端，进入 backend 目录，在 PowerShell 中按锁定的 URL 和哈希更新单个依赖，再核查。
+此前两个归档同为 1.9.3，本次已将版本提升至 1.9.4。如果启动时仍报告 pan-bie-qi 依赖不匹配，先停止该环境的后端，进入 backend 目录，在 PowerShell 中按锁定的 URL 和哈希更新单个依赖，再核查。
 
 ~~~powershell
 $pin = Get-Content requirements.lock | Where-Object { $_ -match '^pan-bie-qi ' }
@@ -26,7 +40,7 @@ $pin = Get-Content requirements.lock | Where-Object { $_ -match '^pan-bie-qi ' }
 
 ## 试用
 
-在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。依赖锁文件绑定 PT 1.9.3 的公开源码提交与归档哈希。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。[固定 PT 源码](https://github.com/qing1989620/pan-bie-qi/tree/efb28d1b0d3d7a34f0b3b358d350f3820714c204)
+在干净检出的 `develop` 工作副本运行仓库的 `Start-Xinxin-Local.ps1`。依赖锁文件绑定 SCOPE 1.9.4 的公开源码提交与归档哈希。进入 Agent，输入「用 Mermaid 画 CI/CD 发布流程图」后点击「寻找 Skill」。推荐里的「证据与使用条件」可展开，链接指向 GitHub 固定提交中的原文行。点「加入本轮」会显示可移除的引用标签，发送时将完整引用连同正文提交给 Agent。[固定 PT 源码](https://github.com/qing1989620/pan-bie-qi/tree/efb28d1b0d3d7a34f0b3b358d350f3820714c204)
 
 ### 本机流程和补查
 
